@@ -361,3 +361,64 @@ def test_a_wrong_password_here_is_logged_as_not_a_login(account, log_lines) -> N
 
     [event] = [line for line in log_lines() if line.get("event") == "login_failed"]
     assert event["outcome"] == "delete_account"
+
+
+# --- Signing out other devices ----------------------------------------------------
+
+
+def _signed_in_elsewhere():
+    """Another browser signed in to the same account."""
+    browser = api_client(as_guest=False)
+    client = browser.__enter__()
+    response = client.post(
+        "/api/auth/login", json={"email": EMAIL, "password": PASSWORD}
+    )
+    assert response.status_code == 200, response.text
+    return browser, client
+
+
+def test_signing_out_other_devices_ends_every_session_but_this_one(account) -> None:
+    others = [_signed_in_elsewhere() for _ in range(2)]
+    try:
+        response = account.post("/api/account/sign-out-others")
+
+        assert response.status_code == 200, response.text
+        assert response.json() == {"ended": 2}
+        for _, other in others:
+            assert other.get("/api/auth/me").status_code == 401
+        assert account.get("/api/auth/me").json()["email"] == EMAIL
+    finally:
+        for browser, _ in others:
+            browser.__exit__(None, None, None)
+
+
+def test_signing_out_other_devices_leaves_other_accounts_alone(
+    account, someone_else
+) -> None:
+    assert account.post("/api/account/sign-out-others").json() == {"ended": 0}
+    assert someone_else.get("/api/auth/me").status_code == 200
+
+
+def test_signing_out_other_devices_needs_a_session(db) -> None:
+    with api_client(as_guest=False) as stranger:
+        response = stranger.post("/api/account/sign-out-others")
+
+    assert response.status_code == 401
+    assert _type(response) == "not-signed-in"
+
+
+def test_signing_out_other_devices_is_logged_without_saying_who(
+    account, log_lines
+) -> None:
+    browser, _ = _signed_in_elsewhere()
+    try:
+        account.post("/api/account/sign-out-others")
+    finally:
+        browser.__exit__(None, None, None)
+
+    events = [
+        line for line in log_lines() if line.get("event") == "other_sessions_ended"
+    ]
+    assert len(events) == 1
+    assert events[0]["removed"] == {"sessions": 1}
+    assert EMAIL not in json.dumps(log_lines())

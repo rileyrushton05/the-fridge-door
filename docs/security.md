@@ -20,6 +20,10 @@ unscoped, and someone else's meal answers 404, never 403.
   `SameSite=Strict`, `__Host-` cookie. The database stores only its SHA-256,
   so a leaked table cannot be replayed. Sessions end after 30 days without a
   visit, and the token is replaced at login and signup (session fixation).
+  An account's session also ends a year after login however often it is
+  used, so a stolen cookie cannot be kept alive for ever; a guest's has no
+  such cap, since the cookie is a guest's only way back to their meals. The
+  Account page signs out every other device at once, keeping this one.
 - **Login** answers identically, in identical time, whether the email is
   unknown or the password is wrong.
 - **Recovery codes, not email:** a forgotten password is reset with a

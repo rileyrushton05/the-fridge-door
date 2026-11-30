@@ -216,3 +216,48 @@ test("a forgotten password is reset with the recovery code from signup", async (
     "That email and recovery code don't match an account.",
   );
 });
+
+test("signing out other devices ends their sessions and keeps this one", async ({ browser }) => {
+  const laptop = await browser.newContext();
+  const phone = await browser.newContext();
+  try {
+    const here = await laptop.newPage();
+    const there = await phone.newPage();
+    const email = `${uniqueName("two-devices").replace(" ", "-")}@example.com`;
+    const password = "lettuce harbour spoon";
+    const mine = uniqueName("Shared Soup");
+
+    await openWeek(here, "2026-05-04");
+    await addMeal(here, mine);
+    await here.getByRole("button", { name: "Sign up to keep your meals" }).click();
+    const signUp = here.getByRole("dialog", { name: "Create an account" });
+    await signUp.getByLabel("Email").fill(email);
+    await signUp.getByLabel("Password").fill(password);
+    await signUp.getByRole("button", { name: "Create account" }).click();
+    await saveRecoveryCode(here);
+
+    await openWeek(there, "2026-05-04");
+    await there.getByRole("button", { name: "Log in" }).click();
+    const logIn = there.getByRole("dialog", { name: "Log in" });
+    await logIn.getByLabel("Email").fill(email);
+    await logIn.getByLabel("Password").fill(password);
+    await logIn.getByRole("button", { name: "Log in" }).click();
+    await expectSignedInAs(there, email);
+
+    await openAccountPage(here);
+    const devices = here.getByRole("region", { name: "Signed-in devices" });
+    await devices.getByRole("button", { name: "Sign out other devices" }).click();
+    await expect(devices.getByRole("status")).toHaveText("Signed out of 1 other device.");
+
+    // The phone is signed out: its next visit starts a fresh guest.
+    await there.reload();
+    await expectGuest(there);
+    await expect(mealRow(there, mine)).toHaveCount(0);
+    // The laptop is still signed in.
+    await here.reload();
+    await expectSignedInAs(here, email);
+  } finally {
+    await laptop.close();
+    await phone.close();
+  }
+});

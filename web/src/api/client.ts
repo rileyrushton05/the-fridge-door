@@ -12,6 +12,7 @@ import type {
   Account,
   AccountExport,
   RecoveryCode,
+  SessionsEnded,
   SignedUp,
   AppState,
   Day,
@@ -392,6 +393,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ password }),
     }),
+
+  /** Sign out every other browser signed in to this account. */
+  signOutOthers: (): Promise<SessionsEnded> =>
+    request("/api/account/sign-out-others", { method: "POST" }),
 
   /** Everything that is the caller's own, for them to keep. */
   exportAccount: (): Promise<AccountExport> => request("/api/account/export"),

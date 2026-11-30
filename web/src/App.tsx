@@ -190,6 +190,7 @@ export default function App() {
                 account={session.account}
                 onReplaceRecoveryCode={session.replaceRecoveryCode}
                 onExport={session.exportAccount}
+                onSignOutOthers={session.signOutOthers}
                 onDelete={async (password) => {
                   await session.deleteAccount(password);
                   navigate("/");

@@ -364,6 +364,12 @@ class RecoveryCode(ResponseSchema):
     recovery_code: str
 
 
+class SessionsEnded(ResponseSchema):
+    """How many other browsers were signed out."""
+
+    ended: int
+
+
 class GuestStart(RequestSchema):
     """Optional: ask for sample meals, planned in the week containing this
     date (the browser's own week, since the server cannot know its zone)."""

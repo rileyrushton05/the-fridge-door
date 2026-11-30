@@ -31,6 +31,7 @@ function renderPage(account: Account = ACCOUNT, overrides: Partial<Parameters<ty
     onReplaceRecoveryCode: vi.fn(async (_password: string) => "NEW0-CODE-1234-5678"),
     onExport: vi.fn(async () => EXPORT),
     onDelete: vi.fn(async (_password?: string) => {}),
+    onSignOutOthers: vi.fn(async () => 2),
     ...overrides,
   };
   return { ...render(<AccountPage {...props} />), props };
@@ -177,5 +178,65 @@ describe("the recovery code", () => {
     renderPage(GUEST);
 
     expect(screen.queryByRole("region", { name: "Recovery code" })).not.toBeInTheDocument();
+  });
+});
+
+describe("signing out other devices", () => {
+  it("signs out every other browser and says how many", async () => {
+    const user = userEvent.setup();
+    const { props } = renderPage();
+    const section = screen.getByRole("region", { name: "Signed-in devices" });
+
+    await user.click(within(section).getByRole("button", { name: "Sign out other devices" }));
+
+    expect(props.onSignOutOthers).toHaveBeenCalledOnce();
+    expect(await within(section).findByRole("status")).toHaveTextContent(
+      "Signed out of 2 other devices.",
+    );
+  });
+
+  it("says so when no other device was signed in", async () => {
+    const user = userEvent.setup();
+    renderPage(ACCOUNT, { onSignOutOthers: vi.fn(async () => 0) });
+    const section = screen.getByRole("region", { name: "Signed-in devices" });
+
+    await user.click(within(section).getByRole("button", { name: "Sign out other devices" }));
+
+    expect(await within(section).findByRole("status")).toHaveTextContent(
+      "No other devices were signed in.",
+    );
+  });
+
+  it("speaks of one device in the singular", async () => {
+    const user = userEvent.setup();
+    renderPage(ACCOUNT, { onSignOutOthers: vi.fn(async () => 1) });
+    const section = screen.getByRole("region", { name: "Signed-in devices" });
+
+    await user.click(within(section).getByRole("button", { name: "Sign out other devices" }));
+
+    expect(await within(section).findByRole("status")).toHaveTextContent(
+      "Signed out of 1 other device.",
+    );
+  });
+
+  it("shows the reason when it fails", async () => {
+    const user = userEvent.setup();
+    renderPage(ACCOUNT, {
+      onSignOutOthers: vi.fn(async () => {
+        throw new ApiError(503, "The server isn't responding. Try again in a moment.");
+      }),
+    });
+    const section = screen.getByRole("region", { name: "Signed-in devices" });
+
+    await user.click(within(section).getByRole("button", { name: "Sign out other devices" }));
+
+    expect(await within(section).findByRole("alert")).toHaveTextContent(
+      "The server isn't responding.",
+    );
+  });
+
+  it("is not offered to a guest, who can't be signed in anywhere else", () => {
+    renderPage(GUEST);
+    expect(screen.queryByRole("region", { name: "Signed-in devices" })).not.toBeInTheDocument();
   });
 });
