@@ -26,7 +26,7 @@ from datetime import date, datetime
 from itertools import count
 from typing import Any, cast
 
-from sqlalchemy import ColumnElement, and_, delete, func, insert, or_, update
+from sqlalchemy import ColumnElement, and_, delete, func, insert, or_, text, update
 from sqlalchemy import select as sa_select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import CursorResult
@@ -937,7 +937,47 @@ class UserRepository:
 
     def set_recovery_code_hash(self, user: User, recovery_code_hash: str) -> None:
         user.recovery_code_hash = recovery_code_hash
+        user.has_recovery_code = True
         self._session.flush()
+
+    # --- The hashes, one account at a time ------------------------------------
+    #
+    # `User` never loads these (app/models.py). In Postgres the app's role
+    # reaches them only through two functions run with the owner's rights
+    # (migration 20261130_0007); SQLite has no roles, so there they are read
+    # directly, with the same answers.
+
+    def password_hash_for(self, email: str) -> str | None:
+        """The password hash of the account with that email, ignoring case,
+        for argon2 to check; None if there is no such account."""
+        if self._is_postgres():
+            return self._session.execute(
+                text("SELECT password_hash_for_login(:email)"), {"email": email}
+            ).scalar_one()
+        return self._session.execute(
+            sa_select(col(User.password_hash)).where(
+                func.lower(col(User.email)) == email.lower()
+            )
+        ).scalar_one_or_none()
+
+    def account_with_recovery_code(self, email: str, code_hash: str) -> int | None:
+        """The id of the account with that email (ignoring case) whose
+        recovery code hashes to `code_hash`, or None. The stored hash is
+        compared where it is kept and never returned."""
+        if self._is_postgres():
+            return self._session.execute(
+                text("SELECT account_with_recovery_code(:email, :code_hash)"),
+                {"email": email, "code_hash": code_hash},
+            ).scalar_one()
+        return self._session.execute(
+            sa_select(col(User.id)).where(
+                func.lower(col(User.email)) == email.lower(),
+                col(User.recovery_code_hash) == code_hash,
+            )
+        ).scalar_one_or_none()
+
+    def _is_postgres(self) -> bool:
+        return self._session.get_bind().dialect.name == "postgresql"
 
     def unclaimed_owners(self) -> list[User]:
         """Accounts with no credentials that are not guests: the one the

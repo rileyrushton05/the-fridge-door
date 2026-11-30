@@ -12,7 +12,7 @@ import io
 
 import pytest
 from api_client import api_client
-from sqlalchemy import text
+from sqlalchemy import Engine, event, text
 
 from app.ratelimit import (
     LOGIN_PER_ACCOUNT,
@@ -346,6 +346,37 @@ def test_a_guest_has_no_code_to_replace(db) -> None:
 def test_accounts_from_before_recovery_codes_say_they_have_none(signed_up, db) -> None:
     client, _ = signed_up
     with db.engine.begin() as connection:
-        connection.execute(text("UPDATE users SET recovery_code_hash = NULL"))
+        # As the migration that added the flag left such accounts.
+        connection.execute(
+            text(
+                "UPDATE users SET recovery_code_hash = NULL, has_recovery_code = false"
+            )
+        )
 
     assert client.get("/api/auth/me").json()["has_recovery_code"] is False
+
+
+def test_an_unknown_email_runs_the_same_statements_as_a_wrong_code(
+    signed_up, stranger
+) -> None:
+    """The same work either way, so response time cannot say which emails
+    have accounts: the database is asked whether the code matches
+    regardless."""
+    seen: list[str] = []
+
+    def record(_conn, _cursor, statement, *_args) -> None:
+        seen.append(" ".join(statement.split()))
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        assert _recover(stranger, WRONG_CODE).status_code == 401
+        wrong_code, seen[:] = list(seen), []
+        assert (
+            _recover(stranger, WRONG_CODE, email="nobody@example.com").status_code
+            == 401
+        )
+        unknown_email = list(seen)
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+
+    assert unknown_email == wrong_code

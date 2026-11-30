@@ -16,7 +16,7 @@ import os
 import pytest
 from api_client import api_client
 from database_safety import assert_disposable
-from sqlalchemy import Engine, column, create_engine, func, inspect, table, text
+from sqlalchemy import Engine, column, create_engine, event, func, inspect, table, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 from sqlmodel import Session, select
@@ -509,6 +509,87 @@ def test_the_app_works_end_to_end_as_the_runtime_role(
         assert client.post("/api/auth/signup", json=signup).status_code == 200
         assert client.delete(f"/api/meals/{meal['id']}").status_code == 204
         assert client.post("/api/auth/logout").status_code == 204
+
+
+def test_every_way_of_proving_who_you_are_works_as_the_runtime_role(
+    runtime_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Login, a new recovery code, recovery and confirmed deletion each
+    reach a hash; as deployed they do it through the lookup functions, and
+    no statement the app runs reads a hash column itself (it only writes
+    them), so taking away the role's right to read them breaks nothing."""
+    monkeypatch.setenv("MEAL_PLANNER_DB_URL", runtime_url)
+    monkeypatch.setenv("MEAL_PLANNER_AUTO_MIGRATE", "false")
+    email, password = "role@example.com", "lettuce harbour spoon"
+    new_password = "copper kettle meadow"
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, *_args) -> None:
+        statements.append(" ".join(statement.split()))
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        with api_client(as_guest=False) as client:
+            signed_up = client.post(
+                "/api/auth/signup", json={"email": email, "password": password}
+            )
+            assert signed_up.status_code == 200
+            first_code = signed_up.json()["recovery_code"]
+            assert client.get("/api/auth/me").json()["has_recovery_code"] is True
+            assert client.post("/api/auth/logout").status_code == 204
+
+            wrong = {"email": email, "password": "lettuce harbour fork"}
+            assert client.post("/api/auth/login", json=wrong).status_code == 401
+            right = {"email": email.upper(), "password": password}
+            assert client.post("/api/auth/login", json=right).status_code == 200
+
+            replaced = client.post(
+                "/api/account/recovery-code", json={"password": password}
+            )
+            assert replaced.status_code == 200
+            second_code = replaced.json()["recovery_code"]
+            assert client.post("/api/auth/logout").status_code == 204
+
+            def recover(code: str):
+                return client.post(
+                    "/api/auth/recover",
+                    json={
+                        "email": email,
+                        "recovery_code": code,
+                        "new_password": new_password,
+                    },
+                )
+
+            assert recover(first_code).status_code == 401  # replaced, so dead
+            assert recover(second_code).status_code == 200
+            deleted = client.request(
+                "DELETE", "/api/account", json={"password": new_password}
+            )
+            assert deleted.status_code == 204
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+
+    def names_a_hash(sql: str) -> bool:
+        return "password_hash" in sql or "recovery_code_hash" in sql
+
+    lookups = [
+        s
+        for s in statements
+        if "password_hash_for_login(" in s or "account_with_recovery_code(" in s
+    ]
+    assert len({s.split("(")[0] for s in lookups}) == 2, "both lookups were used"
+    reads = [
+        s
+        for s in statements
+        if s not in lookups
+        and names_a_hash(s)
+        and not (
+            s.startswith(("INSERT INTO users", "UPDATE users"))
+            # A write that hands a hash back is a read.
+            and not names_a_hash(s.partition(" RETURNING ")[2])
+        )
+    ]
+    assert reads == []
 
 
 def test_a_guests_sample_meals_are_written_under_row_security(

@@ -13,13 +13,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from api_client import api_client
 from argon2 import PasswordHasher, extract_parameters, profiles
-from sqlalchemy import text
+from sqlalchemy import Engine, event, text
+from sqlalchemy.exc import InvalidRequestError
 
 from app.auth import REFRESH_INTERVAL, SESSION_LIFETIME, AuthService
 from app.db import Database
 from app.exceptions import NotSignedInError
 from app.repositories import UserRepository
-from app.security import PASSWORD_PARAMETERS
+from app.security import PASSWORD_PARAMETERS, hash_recovery_code
 from server.deps import SESSION_COOKIE
 from server.main import app
 from server.routers.monitoring import ENVELOPE_PATH
@@ -329,9 +330,9 @@ def test_a_password_hashed_under_old_parameters_is_upgraded_at_login(
     assert _log_in(anonymous).status_code == 200
 
     with db.transaction() as session:
-        user = UserRepository(session).find_by_email(EMAIL)
-        assert user is not None and user.password_hash is not None
-        assert extract_parameters(user.password_hash) == PASSWORD_PARAMETERS
+        stored = UserRepository(session).password_hash_for(EMAIL)
+        assert stored is not None
+        assert extract_parameters(stored) == PASSWORD_PARAMETERS
 
 
 def test_an_account_with_no_password_cannot_be_logged_into(db, anonymous):
@@ -339,6 +340,99 @@ def test_an_account_with_no_password_cannot_be_logged_into(db, anonymous):
     with db.transaction() as session:
         UserRepository(session).create(is_guest=False)
     assert _log_in(anonymous, email="", password="").status_code in {401, 422}
+
+
+# --- The hashes stay out of user rows ------------------------------------------------
+#
+# Users never load the password or recovery-code hash (app/models.py); the
+# repository asks for one account's at a time, through database functions in
+# Postgres (migration 20261130_0007).
+
+_HASH_COLUMNS = ("password_hash", "recovery_code_hash")
+
+
+@pytest.fixture
+def statements():
+    """Every SQL statement any engine runs while the test is going."""
+    seen: list[str] = []
+
+    def record(_conn, _cursor, statement, *_args) -> None:
+        seen.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    yield seen
+    event.remove(Engine, "before_cursor_execute", record)
+
+
+def test_using_the_app_never_reads_a_hash(account, statements):
+    """Everything a signed-in person does outside proving who they are:
+    not one statement names either hash column."""
+    with api_client(as_guest=False) as client:
+        assert _log_in(client).status_code == 200
+        statements.clear()  # proving who they are may ask for one
+
+        meal = client.post("/api/meals", json={"name": "Hash Free Soup"}).json()
+        client.get("/api/meals")
+        client.get(f"/api/meals/{meal['id']}")
+        client.get("/api/state")
+        client.get("/api/plan/2026-08-03")
+        client.get("/api/grocery-list/2026-08-03")
+        client.get("/api/auth/me")
+        client.get("/api/account/export")
+        client.post("/api/auth/logout")
+
+    reading = [s for s in statements if any(c in s for c in _HASH_COLUMNS)]
+    assert len(statements) > 10
+    assert reading == []
+
+
+def test_reading_a_hash_through_a_user_raises_rather_than_querying(account, db):
+    with db.transaction() as session:
+        user = UserRepository(session).find_by_email(EMAIL)
+        assert user is not None
+        with pytest.raises(InvalidRequestError):
+            _ = user.password_hash
+        with pytest.raises(InvalidRequestError):
+            _ = user.recovery_code_hash
+
+
+def test_the_lookups_answer_for_one_account_ignoring_case(account, db):
+    with db.transaction() as session:
+        users = UserRepository(session)
+        stored = users.password_hash_for("COOK@example.com")
+        assert stored is not None and stored.startswith("$argon2id$")
+        assert users.password_hash_for("nobody@example.com") is None
+
+        user = users.find_by_email(EMAIL)
+        assert user is not None
+        code_hash = hash_recovery_code("ABCD-EFGH-JKMN-PQRS")
+        users.set_recovery_code_hash(user, code_hash)
+        assert (
+            users.account_with_recovery_code("Cook@Example.com", code_hash) == user.id
+        )
+        wrong = hash_recovery_code("ABCD-EFGH-JKMN-PQRT")
+        assert users.account_with_recovery_code(EMAIL, wrong) is None
+        assert users.account_with_recovery_code("x@example.com", code_hash) is None
+
+
+def test_an_unknown_email_runs_the_same_statements_as_a_wrong_password(
+    account, anonymous, statements
+):
+    """The same work either way, so response time cannot say which emails
+    have accounts: the lookup is made, and argon2 runs, regardless."""
+
+    def shapes() -> list[str]:
+        # The statements, with values left out: only what was asked.
+        return [" ".join(s.split()) for s in statements]
+
+    statements.clear()
+    assert _log_in(anonymous, password="lettuce harbour fork").status_code == 401
+    wrong_password = shapes()
+    statements.clear()
+    assert _log_in(anonymous, email="nobody@example.com").status_code == 401
+    unknown_email = shapes()
+
+    assert unknown_email == wrong_password
 
 
 # --- Logging out -----------------------------------------------------------------
