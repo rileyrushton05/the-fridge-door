@@ -21,6 +21,8 @@ erDiagram
         int id PK
         text email "NULL for guests and the unclaimed owner"
         text password_hash "NULL exactly when email is"
+        text recovery_code_hash "SHA-256 of the code, or NULL"
+        bool has_recovery_code "whether it is set"
         bool is_guest
         timestamptz last_seen_at
     }
@@ -86,7 +88,9 @@ their data comes with them; and the *unclaimed owner* (neither), the single
 account the accounts migration gave the data from before accounts existed,
 which gains credentials when claimed. Check constraints keep these
 consistent: an email always has a password hash and vice versa, and a guest
-never has an email. Emails are unique ignoring case.
+never has an email. Emails are unique ignoring case. The two hashes are
+never loaded with a user; `has_recovery_code` answers whether a code exists
+without reading it (see [credential lookups](#credential-lookups)).
 
 **sessions.** A signed-in browser. The cookie holds a random token and the
 table holds only its SHA-256, so a copy of the table cannot be replayed as
@@ -162,6 +166,30 @@ The owner role, used by migrations and scheduled jobs, is not subject to
 the policies (they are enabled, not forced), because that work spans users.
 `tests/test_rls.py` proves all of this connected as `meal_planner_app`, to a
 schema built by the migrations.
+
+### Credential lookups
+
+The app reads `users` on every request, to find who is asking, so a row
+that carried `password_hash` and `recovery_code_hash` would put every
+account's hashes wherever a user ended up: an export, an error report, a
+query that forgot its columns. Instead the model defers both columns and
+raises if one is read through a user, and the app reaches them only
+through two functions, which run with the owner's rights:
+
+| Function | Answers |
+|---|---|
+| `password_hash_for_login(email)` | that one account's password hash, for the app to check with argon2 (Postgres cannot) |
+| `account_with_recovery_code(email, hash)` | the account's id if the code's hash matches, else NULL; the stored hash never leaves the database |
+
+Each is `SECURITY DEFINER` written the way Postgres documents as safe: a
+fixed `search_path` ending in `pg_temp`, the table named with its schema, no
+dynamic SQL, and `EXECUTE` revoked from `PUBLIC` and granted to
+`meal_planner_app` alone. A follow-up migration takes away the role's right
+to read the two columns directly, so these become the only way. What they
+do not stop: someone who can run any SQL as the app's role can still ask
+for one account's password hash at a time. They close the bulk read, not
+every read. SQLite has no roles, so there the repository reads the columns
+itself, with the same answers.
 
 ## Ownership of what a row points at
 
