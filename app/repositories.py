@@ -1046,6 +1046,13 @@ class SessionRepository:
         mine = col(SessionRow.user_id) == user_id
         return _count_or_delete(self._session, SessionRow, mine, dry_run=False)
 
+    def delete_others_for(self, user_id: int, keep_token_hash: str) -> int:
+        """End every session of one account except `keep_token_hash`."""
+        others = (col(SessionRow.user_id) == user_id) & (
+            col(SessionRow.token_hash) != keep_token_hash
+        )
+        return _count_or_delete(self._session, SessionRow, others, dry_run=False)
+
     def purge_expired(self, now: datetime, *, dry_run: bool) -> int:
         """Delete sessions past their expiry, which can never sign in again."""
         expired = col(SessionRow.expires_at) <= now

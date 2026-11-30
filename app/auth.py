@@ -358,6 +358,20 @@ class AuthService:
         self._sessions.delete(current.token_hash)
         events.record("logged_out", user_id=current.id)
 
+    def sign_out_others(self, current: CurrentUser) -> int:
+        """End every other session of the caller's account, keeping this
+        one, and return how many ended: for a browser left signed in
+        somewhere, or a cookie someone else may have.
+
+        No password asked: it only takes access away, and the person asking
+        is already signed in as the account.
+        """
+        ended = self._sessions.delete_others_for(current.id, current.token_hash)
+        events.record(
+            "other_sessions_ended", user_id=current.id, removed={"sessions": ended}
+        )
+        return ended
+
     # --- Leaving ------------------------------------------------------------------
 
     def delete_account(

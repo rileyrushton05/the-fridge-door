@@ -118,5 +118,7 @@ export function useAccount() {
     /** Resolves once deleted; rejects with the reason, such as a wrong password. */
     deleteAccount: (password?: string): Promise<void> => deleteAccount.mutateAsync(password),
     exportAccount: api.exportAccount,
+    /** Resolves with how many other browsers were signed out. */
+    signOutOthers: (): Promise<number> => api.signOutOthers().then((result) => result.ended),
   };
 }

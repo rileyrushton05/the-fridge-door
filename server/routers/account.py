@@ -25,6 +25,7 @@ from server.schemas import (
     ExportedTick,
     PasswordConfirmation,
     RecoveryCode,
+    SessionsEnded,
 )
 
 router = APIRouter(prefix="/api/account", tags=["account"])
@@ -110,6 +111,14 @@ def replace_recovery_code(
     return RecoveryCode(
         recovery_code=auth.replace_recovery_code(current, payload.password)
     )
+
+
+@router.post("/sign-out-others")
+def sign_out_others(current: CurrentUserDep, auth: AuthDep) -> SessionsEnded:
+    """Sign out every other browser signed in to this account; this one
+    stays signed in. For a computer left signed in, or a session someone
+    else may have."""
+    return SessionsEnded(ended=auth.sign_out_others(current))
 
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
