@@ -44,7 +44,6 @@ The rules, and why:
 
 from __future__ import annotations
 
-import hmac
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -335,7 +334,7 @@ class AuthService:
         email as typed, account or not, so it reveals nothing either.
         """
         email_key = email.strip().lower()
-        user = self._check_password(
+        user, stored = self._check_password(
             email_key,
             self._users.find_by_email(email_key),
             password,
@@ -343,7 +342,7 @@ class AuthService:
         )
         # Hashes made under older parameters are upgraded now, the one time
         # the password is in hand.
-        if user.password_hash is not None and needs_rehash(user.password_hash):
+        if needs_rehash(stored):
             self._users.set_password_hash(user, hash_password(password))
 
         # A new token, never the one presented: this is where session
@@ -449,11 +448,11 @@ class AuthService:
         presented = hash_recovery_code(recovery_code)
 
         def matches(found: User | None) -> bool:
-            stored = found.recovery_code_hash if found is not None else None
-            # Compared even when there is nothing to compare with, so the
-            # time taken does not say whether the email has an account.
-            same = hmac.compare_digest(stored or "", presented)
-            return same and stored is not None
+            # Asked whether or not the email has an account, so the time
+            # taken does not say which. The database compares the stored
+            # hash and answers with an id, never the hash itself.
+            owner = self._users.account_with_recovery_code(email_key, presented)
+            return found is not None and owner == persisted_id(found)
 
         user = self._prove(
             email_key,
@@ -496,21 +495,26 @@ class AuthService:
         *,
         refusal: str,
         outcome: str | None = None,
-    ) -> User:
-        """Return `user` if `password` is theirs, or refuse (see `_prove`).
+    ) -> tuple[User, str]:
+        """Return `user` and their stored hash if `password` is theirs, or
+        refuse (see `_prove`).
 
-        `verify_password` costs the same with no user, so a refusal takes
-        as long whether or not the email has an account.
+        The hash is fetched inside the proof, so a throttled attempt never
+        reaches it, and fetched whether or not the email has an account
+        (there is then none, and `verify_password` costs the same without
+        one), so a refusal takes as long either way.
         """
-        return self._prove(
-            email_key,
-            user,
-            lambda found: verify_password(
-                found.password_hash if found is not None else None, password
-            ),
-            refusal=refusal,
-            outcome=outcome,
-        )
+        fetched: list[str | None] = []
+
+        def proven(_found: User | None) -> bool:
+            fetched.append(self._users.password_hash_for(email_key))
+            return verify_password(fetched[0], password)
+
+        user = self._prove(email_key, user, proven, refusal=refusal, outcome=outcome)
+        # `_prove` returns only once `proven` has passed, which needs a hash.
+        stored = fetched[0]
+        assert stored is not None
+        return user, stored
 
     def _prove(
         self,
@@ -671,7 +675,7 @@ def _current(user: User, token_hash: str) -> CurrentUser:
         email=user.email,
         is_guest=user.is_guest,
         token_hash=token_hash,
-        has_recovery_code=user.recovery_code_hash is not None,
+        has_recovery_code=user.has_recovery_code,
     )
 
 

@@ -303,3 +303,26 @@ def test_every_index_the_models_declare_survives_the_migrations(database):
     downgrade_to(url, "-1")
     upgrade_to(url, "head")
     assert declared - _index_names(engine) == set()
+
+
+# --- Credential lookups (20261130_0007) -------------------------------------------
+
+
+def test_has_recovery_code_is_filled_in_for_existing_accounts(database):
+    url, engine = database
+    upgrade_to(url, "20261119_0006")
+    _run(
+        engine,
+        "INSERT INTO users (id, email, password_hash, recovery_code_hash, is_guest) "
+        "VALUES (1, 'kept@example.com', 'h', 'code-hash', false), "
+        "(2, 'none@example.com', 'h', NULL, false)",
+        "INSERT INTO users (id, is_guest) VALUES (3, true)",
+    )
+
+    upgrade_to(url, "20261130_0007")
+
+    assert _rows(engine, "SELECT id, has_recovery_code FROM users ORDER BY id") == [
+        (1, True),
+        (2, False),
+        (3, False),
+    ]

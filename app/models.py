@@ -23,14 +23,18 @@ from typing import Any, Protocol
 
 from sqlalchemy import (
     CheckConstraint,
+    Column,
     DateTime,
     ForeignKey,
     Index,
+    false,
     func,
     text,
     true,
 )
+from sqlalchemy.orm import deferred
 from sqlmodel import Field, SQLModel
+from sqlmodel.sql.sqltypes import AutoString
 
 #: Gives every constraint and index a stable, predictable name, so a
 #: migration can refer to one by name and the database never invents its
@@ -99,6 +103,12 @@ class _Timestamps(SQLModel):
     updated_at: datetime | None = _timestamp(onupdate=True)
 
 
+#: The two credential columns, declared here so the mapper can defer them
+#: (`User.__mapper_args__`). Their types are what SQLModel gives `str | None`.
+_PASSWORD_HASH = Column("password_hash", AutoString(), nullable=True)
+_RECOVERY_CODE_HASH = Column("recovery_code_hash", AutoString(), nullable=True)
+
+
 class User(_Timestamps, table=True):
     """Someone using the app.
 
@@ -111,9 +121,22 @@ class User(_Timestamps, table=True):
     - an **unclaimed owner** (neither): the account the accounts migration
       gave the data that existed before accounts. Not a guest, so it is never
       cleaned up; it gains credentials when claimed.
+
+    The password and recovery-code hashes are never loaded with a user:
+    they are deferred, and reading one through a user raises rather than
+    quietly querying it. The repository asks for them one at a time,
+    through the database functions that are the only way the app's role
+    reaches them (migration 20261130_0007). So no query that returns users
+    carries anyone's hashes, wherever its results end up.
     """
 
     __tablename__: str = "users"  # pyright: ignore[reportIncompatibleVariableOverride]
+    __mapper_args__ = {
+        "properties": {
+            "password_hash": deferred(_PASSWORD_HASH, raiseload=True),
+            "recovery_code_hash": deferred(_RECOVERY_CODE_HASH, raiseload=True),
+        }
+    }
     __table_args__ = (
         # Case-insensitively unique: "Riley@x.com" and "riley@x.com" are one
         # person. NULLs (guests) do not collide with each other.
@@ -132,12 +155,18 @@ class User(_Timestamps, table=True):
     id: int | None = Field(default=None, primary_key=True)
     #: NULL for guests and the unclaimed owner.
     email: str | None = None
-    #: NULL exactly when email is.
-    password_hash: str | None = None
+    #: NULL exactly when email is. Write-only through a user (see above).
+    password_hash: str | None = Field(default=None, sa_column=_PASSWORD_HASH)
     #: SHA-256 of the recovery code (app/security.py), which only the person
     #: was ever shown. NULL for guests, and for accounts that have not made
-    #: one yet (those from before recovery codes existed).
-    recovery_code_hash: str | None = None
+    #: one yet (those from before recovery codes existed). Write-only through
+    #: a user, like the password hash.
+    recovery_code_hash: str | None = Field(default=None, sa_column=_RECOVERY_CODE_HASH)
+    #: Whether `recovery_code_hash` is set, readable without reading it
+    #: (migration 20261130_0007). Kept in step by the repository.
+    has_recovery_code: bool = Field(
+        default=False, sa_column_kwargs={"server_default": false()}
+    )
     is_guest: bool = Field(default=True, sa_column_kwargs={"server_default": true()})
     #: Drives guest cleanup.
     last_seen_at: datetime | None = _timestamp()

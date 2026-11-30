@@ -16,7 +16,7 @@ import os
 import pytest
 from api_client import api_client
 from database_safety import assert_disposable
-from sqlalchemy import Engine, column, create_engine, func, inspect, table, text
+from sqlalchemy import Engine, column, create_engine, event, func, inspect, table, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 from sqlmodel import Session, select
@@ -190,6 +190,110 @@ def test_the_runtime_role_cannot_change_the_schema(app_role: Engine) -> None:
 def test_the_runtime_role_cannot_rewrite_migration_history(app_role: Engine) -> None:
     with app_role.connect() as connection, pytest.raises(ProgrammingError):
         connection.execute(text("SELECT * FROM alembic_version"))
+
+
+# --- Credential lookups --------------------------------------------------------------
+#
+# The two functions are how the app reaches the password and recovery-code
+# hashes (migration 20261130_0007). They run with the owner's rights, so they
+# must be locked down the way Postgres documents for SECURITY DEFINER.
+
+LOOKUPS = (
+    "password_hash_for_login(text)",
+    "account_with_recovery_code(text, text)",
+)
+STORED_PASSWORD_HASH = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA"
+STORED_CODE_HASH = "a" * 64
+
+
+@pytest.fixture
+def account_with_credentials(owner: Engine) -> int:
+    with owner.begin() as connection:
+        return connection.execute(
+            text(
+                "INSERT INTO users (email, password_hash, recovery_code_hash, "
+                "has_recovery_code, is_guest) "
+                "VALUES ('Cook@Example.com', :password, :code, true, false) "
+                "RETURNING id"
+            ),
+            {"password": STORED_PASSWORD_HASH, "code": STORED_CODE_HASH},
+        ).scalar_one()
+
+
+def _call(app_role: Engine, sql: str, **params: str):
+    with app_role.connect() as connection:
+        return connection.execute(text(sql), params).scalar()
+
+
+def test_the_password_lookup_returns_one_accounts_hash_by_email(
+    app_role: Engine, account_with_credentials: int
+) -> None:
+    lookup = "SELECT password_hash_for_login(:email)"
+    # Emails are compared ignoring case, as at login.
+    assert _call(app_role, lookup, email="cook@example.com") == STORED_PASSWORD_HASH
+    assert _call(app_role, lookup, email="nobody@example.com") is None
+
+
+def test_the_recovery_check_answers_with_an_id_and_never_the_hash(
+    app_role: Engine, account_with_credentials: int
+) -> None:
+    check = "SELECT account_with_recovery_code(:email, :code)"
+    assert (
+        _call(app_role, check, email="COOK@example.com", code=STORED_CODE_HASH)
+        == account_with_credentials
+    )
+    assert _call(app_role, check, email="cook@example.com", code="b" * 64) is None
+    assert (
+        _call(app_role, check, email="other@example.com", code=STORED_CODE_HASH) is None
+    )
+
+
+@pytest.mark.parametrize(
+    "hostile", ["' OR 1=1 --", "cook@example.com' OR '1'='1", "%", "*"]
+)
+def test_the_lookups_treat_input_as_data_not_sql(
+    app_role: Engine, account_with_credentials: int, hostile: str
+) -> None:
+    assert _call(app_role, "SELECT password_hash_for_login(:e)", e=hostile) is None
+    assert (
+        _call(
+            app_role,
+            "SELECT account_with_recovery_code(:e, :c)",
+            e=hostile,
+            c=hostile,
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize("function", LOOKUPS)
+def test_each_lookup_is_hardened_as_postgres_documents(
+    owner: Engine, function: str
+) -> None:
+    """SECURITY DEFINER, with a fixed search_path ending in pg_temp, so a
+    object planted in another schema cannot be run with the owner's rights;
+    and executable by the app's role but not by PUBLIC, which every new
+    function allows until revoked."""
+    with owner.connect() as connection:
+        definer, config = connection.execute(
+            text(
+                "SELECT prosecdef, proconfig FROM pg_proc "
+                "WHERE oid = to_regprocedure(:f)"
+            ),
+            {"f": function},
+        ).one()
+        public_may, app_may = connection.execute(
+            text(
+                "SELECT has_function_privilege('public', :f, 'EXECUTE'), "
+                "has_function_privilege(:role, :f, 'EXECUTE')"
+            ),
+            {"f": function, "role": RUNTIME_ROLE},
+        ).one()
+
+    assert definer is True
+    assert config == ["search_path=pg_catalog, public, pg_temp"]
+    assert public_may is False
+    assert app_may is True
 
 
 # --- Reading -----------------------------------------------------------------------
@@ -405,6 +509,87 @@ def test_the_app_works_end_to_end_as_the_runtime_role(
         assert client.post("/api/auth/signup", json=signup).status_code == 200
         assert client.delete(f"/api/meals/{meal['id']}").status_code == 204
         assert client.post("/api/auth/logout").status_code == 204
+
+
+def test_every_way_of_proving_who_you_are_works_as_the_runtime_role(
+    runtime_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Login, a new recovery code, recovery and confirmed deletion each
+    reach a hash; as deployed they do it through the lookup functions, and
+    no statement the app runs reads a hash column itself (it only writes
+    them), so taking away the role's right to read them breaks nothing."""
+    monkeypatch.setenv("MEAL_PLANNER_DB_URL", runtime_url)
+    monkeypatch.setenv("MEAL_PLANNER_AUTO_MIGRATE", "false")
+    email, password = "role@example.com", "lettuce harbour spoon"
+    new_password = "copper kettle meadow"
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, *_args) -> None:
+        statements.append(" ".join(statement.split()))
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        with api_client(as_guest=False) as client:
+            signed_up = client.post(
+                "/api/auth/signup", json={"email": email, "password": password}
+            )
+            assert signed_up.status_code == 200
+            first_code = signed_up.json()["recovery_code"]
+            assert client.get("/api/auth/me").json()["has_recovery_code"] is True
+            assert client.post("/api/auth/logout").status_code == 204
+
+            wrong = {"email": email, "password": "lettuce harbour fork"}
+            assert client.post("/api/auth/login", json=wrong).status_code == 401
+            right = {"email": email.upper(), "password": password}
+            assert client.post("/api/auth/login", json=right).status_code == 200
+
+            replaced = client.post(
+                "/api/account/recovery-code", json={"password": password}
+            )
+            assert replaced.status_code == 200
+            second_code = replaced.json()["recovery_code"]
+            assert client.post("/api/auth/logout").status_code == 204
+
+            def recover(code: str):
+                return client.post(
+                    "/api/auth/recover",
+                    json={
+                        "email": email,
+                        "recovery_code": code,
+                        "new_password": new_password,
+                    },
+                )
+
+            assert recover(first_code).status_code == 401  # replaced, so dead
+            assert recover(second_code).status_code == 200
+            deleted = client.request(
+                "DELETE", "/api/account", json={"password": new_password}
+            )
+            assert deleted.status_code == 204
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+
+    def names_a_hash(sql: str) -> bool:
+        return "password_hash" in sql or "recovery_code_hash" in sql
+
+    lookups = [
+        s
+        for s in statements
+        if "password_hash_for_login(" in s or "account_with_recovery_code(" in s
+    ]
+    assert len({s.split("(")[0] for s in lookups}) == 2, "both lookups were used"
+    reads = [
+        s
+        for s in statements
+        if s not in lookups
+        and names_a_hash(s)
+        and not (
+            s.startswith(("INSERT INTO users", "UPDATE users"))
+            # A write that hands a hash back is a read.
+            and not names_a_hash(s.partition(" RETURNING ")[2])
+        )
+    ]
+    assert reads == []
 
 
 def test_a_guests_sample_meals_are_written_under_row_security(

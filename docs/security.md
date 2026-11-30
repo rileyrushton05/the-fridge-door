@@ -96,6 +96,14 @@ unscoped, and someone else's meal answers 404, never 403.
   The row-security tests run connected as the app's own role, against a
   schema built by the migrations.
   ([database-schema.md](database-schema.md#row-level-security-postgres))
+- **Hashes kept out of user rows:** no query that returns users carries a
+  password or recovery-code hash. The app asks for one account's at a time
+  through two locked-down database functions, and the recovery code is
+  compared inside the database, so its hash never leaves it. A bug that
+  dumps user rows therefore cannot dump hashes; someone running arbitrary
+  SQL as the app could still ask for them one email at a time. Tests run
+  the whole app recording every statement and fail if any reads a hash
+  column. ([database-schema.md](database-schema.md#credential-lookups))
 - **Leaving:** the Account page downloads everything that is yours as
   readable JSON (meals, ingredients, every planned day; names rather than
   internal ids, and never a password hash or token), and deletes the
