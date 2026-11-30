@@ -220,7 +220,11 @@ def test_an_account_without_a_code_cannot_be_recovered(db, stranger) -> None:
     with api_client() as client:
         client.post("/api/auth/signup", json={"email": EMAIL, "password": PASSWORD})
     with db.engine.begin() as connection:
-        connection.execute(text("UPDATE users SET recovery_code_hash = NULL"))
+        connection.execute(
+            text(
+                "UPDATE users SET recovery_code_hash = NULL, has_recovery_code = false"
+            )
+        )
 
     for code in ("", " ", "-"):
         response = stranger.post(

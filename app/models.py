@@ -141,8 +141,9 @@ class User(_Timestamps, table=True):
     they are deferred, and reading one through a user raises rather than
     quietly querying it. The repository asks for them one at a time,
     through the database functions that are the only way the app's role
-    reaches them (migration 20261130_0007). So no query that returns users
-    carries anyone's hashes, wherever its results end up.
+    reaches them (migration 20261130_0007). On Postgres the role cannot
+    read the columns at all (migration 20261201_0008), so no query that
+    returns users carries anyone's hashes, wherever its results end up.
     """
 
     __tablename__: str = "users"  # pyright: ignore[reportIncompatibleVariableOverride]
@@ -165,6 +166,11 @@ class User(_Timestamps, table=True):
             "recovery_code_hash IS NULL OR email IS NOT NULL",
             name="recovery_code_needs_login",
         ),
+        # The flag the app reads in place of the hash cannot drift from it.
+        CheckConstraint(
+            "has_recovery_code = (recovery_code_hash IS NOT NULL)",
+            name="recovery_code_flag_matches",
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -178,7 +184,8 @@ class User(_Timestamps, table=True):
     #: a user, like the password hash.
     recovery_code_hash: str | None = Field(default=None, sa_column=_RECOVERY_CODE_HASH)
     #: Whether `recovery_code_hash` is set, readable without reading it
-    #: (migration 20261130_0007). Kept in step by the repository.
+    #: (migration 20261130_0007). Kept in step by the repository, and held
+    #: to it by a check (migration 20261201_0008).
     has_recovery_code: bool = Field(
         default=False, sa_column_kwargs={"server_default": false()}
     )
