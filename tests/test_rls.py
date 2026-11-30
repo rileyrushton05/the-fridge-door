@@ -192,6 +192,110 @@ def test_the_runtime_role_cannot_rewrite_migration_history(app_role: Engine) -> 
         connection.execute(text("SELECT * FROM alembic_version"))
 
 
+# --- Credential lookups --------------------------------------------------------------
+#
+# The two functions are how the app reaches the password and recovery-code
+# hashes (migration 20261130_0007). They run with the owner's rights, so they
+# must be locked down the way Postgres documents for SECURITY DEFINER.
+
+LOOKUPS = (
+    "password_hash_for_login(text)",
+    "account_with_recovery_code(text, text)",
+)
+STORED_PASSWORD_HASH = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA"
+STORED_CODE_HASH = "a" * 64
+
+
+@pytest.fixture
+def account_with_credentials(owner: Engine) -> int:
+    with owner.begin() as connection:
+        return connection.execute(
+            text(
+                "INSERT INTO users (email, password_hash, recovery_code_hash, "
+                "has_recovery_code, is_guest) "
+                "VALUES ('Cook@Example.com', :password, :code, true, false) "
+                "RETURNING id"
+            ),
+            {"password": STORED_PASSWORD_HASH, "code": STORED_CODE_HASH},
+        ).scalar_one()
+
+
+def _call(app_role: Engine, sql: str, **params: str):
+    with app_role.connect() as connection:
+        return connection.execute(text(sql), params).scalar()
+
+
+def test_the_password_lookup_returns_one_accounts_hash_by_email(
+    app_role: Engine, account_with_credentials: int
+) -> None:
+    lookup = "SELECT password_hash_for_login(:email)"
+    # Emails are compared ignoring case, as at login.
+    assert _call(app_role, lookup, email="cook@example.com") == STORED_PASSWORD_HASH
+    assert _call(app_role, lookup, email="nobody@example.com") is None
+
+
+def test_the_recovery_check_answers_with_an_id_and_never_the_hash(
+    app_role: Engine, account_with_credentials: int
+) -> None:
+    check = "SELECT account_with_recovery_code(:email, :code)"
+    assert (
+        _call(app_role, check, email="COOK@example.com", code=STORED_CODE_HASH)
+        == account_with_credentials
+    )
+    assert _call(app_role, check, email="cook@example.com", code="b" * 64) is None
+    assert (
+        _call(app_role, check, email="other@example.com", code=STORED_CODE_HASH) is None
+    )
+
+
+@pytest.mark.parametrize(
+    "hostile", ["' OR 1=1 --", "cook@example.com' OR '1'='1", "%", "*"]
+)
+def test_the_lookups_treat_input_as_data_not_sql(
+    app_role: Engine, account_with_credentials: int, hostile: str
+) -> None:
+    assert _call(app_role, "SELECT password_hash_for_login(:e)", e=hostile) is None
+    assert (
+        _call(
+            app_role,
+            "SELECT account_with_recovery_code(:e, :c)",
+            e=hostile,
+            c=hostile,
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize("function", LOOKUPS)
+def test_each_lookup_is_hardened_as_postgres_documents(
+    owner: Engine, function: str
+) -> None:
+    """SECURITY DEFINER, with a fixed search_path ending in pg_temp, so a
+    object planted in another schema cannot be run with the owner's rights;
+    and executable by the app's role but not by PUBLIC, which every new
+    function allows until revoked."""
+    with owner.connect() as connection:
+        definer, config = connection.execute(
+            text(
+                "SELECT prosecdef, proconfig FROM pg_proc "
+                "WHERE oid = to_regprocedure(:f)"
+            ),
+            {"f": function},
+        ).one()
+        public_may, app_may = connection.execute(
+            text(
+                "SELECT has_function_privilege('public', :f, 'EXECUTE'), "
+                "has_function_privilege(:role, :f, 'EXECUTE')"
+            ),
+            {"f": function, "role": RUNTIME_ROLE},
+        ).one()
+
+    assert definer is True
+    assert config == ["search_path=pg_catalog, public, pg_temp"]
+    assert public_may is False
+    assert app_may is True
+
+
 # --- Reading -----------------------------------------------------------------------
 
 

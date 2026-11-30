@@ -26,6 +26,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    false,
     func,
     text,
     true,
@@ -138,6 +139,11 @@ class User(_Timestamps, table=True):
     #: was ever shown. NULL for guests, and for accounts that have not made
     #: one yet (those from before recovery codes existed).
     recovery_code_hash: str | None = None
+    #: Whether `recovery_code_hash` is set, readable without reading it
+    #: (migration 20261130_0007). Kept in step by the repository.
+    has_recovery_code: bool = Field(
+        default=False, sa_column_kwargs={"server_default": false()}
+    )
     is_guest: bool = Field(default=True, sa_column_kwargs={"server_default": true()})
     #: Drives guest cleanup.
     last_seen_at: datetime | None = _timestamp()
