@@ -12,11 +12,14 @@ Database (the API) picks it up too. Nothing patches module internals.
 
 from __future__ import annotations
 
+import importlib.util
 import os
+from pathlib import Path
 
 import pytest
 from database_safety import assert_disposable, check_test_database_settings
 from per_request import PerRequest
+from sqlalchemy import Engine, text
 from sqlmodel import SQLModel
 
 from app.db import DATABASE_URL_ENV_VAR, Database
@@ -34,6 +37,12 @@ from server.deps import reset_services_cache
 TEST_DATABASE_URL_ENV_VAR = "TEST_DATABASE_URL"
 #: Set to "1" where a Postgres run is the point, so a missing URL fails.
 REQUIRE_TEST_DATABASE_ENV_VAR = "REQUIRE_TEST_DATABASE"
+
+#: The migration that defines the database functions the app calls.
+CREDENTIAL_LOOKUPS = (
+    Path(__file__).parent.parent
+    / "migrations/versions/20261130_0007_credential_lookups.py"
+)
 
 
 def pytest_configure(config) -> None:
@@ -69,10 +78,33 @@ def db(tmp_path, monkeypatch) -> Database:
     # application's startup upgrade there is nothing left to apply, and CI
     # separately asserts the migrations and models agree.
     database.create_tables()
+    if shared_url:
+        _create_credential_lookups(database.engine)
     stamp_head(url)
     yield database
 
     reset_services_cache()
+
+
+def _create_credential_lookups(engine: Engine) -> None:
+    """The functions login and recovery call, which the models cannot
+    declare, created from the migration's own SQL.
+
+    Dropped first: `drop_all` removes tables, not functions, so a database
+    reused between runs would otherwise keep whatever an earlier run left
+    and hide a missing one. No grants: these tests connect as the owner, and
+    tests/test_rls.py checks the grants on a schema the migrations build.
+    """
+    spec = importlib.util.spec_from_file_location(
+        "credential_lookups", CREDENTIAL_LOOKUPS
+    )
+    assert spec is not None and spec.loader is not None
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    with engine.begin() as connection:
+        for signature, definition in migration.FUNCTIONS.items():
+            connection.execute(text(f"DROP FUNCTION IF EXISTS {signature}"))
+            connection.execute(text(definition))
 
 
 def _new_account(db: Database) -> int:

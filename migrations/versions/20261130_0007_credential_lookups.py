@@ -59,6 +59,44 @@ ROLE = "meal_planner_app"
 _PASSWORD_HASH = "password_hash_for_login(text)"
 _RECOVERY_CODE = "account_with_recovery_code(text, text)"
 
+# Each function by its signature. The tests build their schema from the
+# models rather than by replaying migrations, and create these from here
+# (tests/conftest.py) so there is one copy of the SQL.
+#
+# Arguments are named unlike any column: in a SQL function a column of the
+# same name would take precedence over the argument.
+FUNCTIONS = {
+    _PASSWORD_HASH: """
+        CREATE FUNCTION password_hash_for_login(login_email text)
+        RETURNS text
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = pg_catalog, public, pg_temp
+        AS $$
+            SELECT password_hash
+            FROM public.users
+            WHERE lower(email) = lower(login_email)
+        $$
+        """,
+    _RECOVERY_CODE: """
+        CREATE FUNCTION account_with_recovery_code(
+            login_email text, presented_hash text
+        )
+        RETURNS integer
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = pg_catalog, public, pg_temp
+        AS $$
+            SELECT id
+            FROM public.users
+            WHERE lower(email) = lower(login_email)
+              AND recovery_code_hash = presented_hash
+        $$
+        """,
+}
+
 
 def upgrade() -> None:
     with op.batch_alter_table("users") as batch:
@@ -76,42 +114,8 @@ def upgrade() -> None:
     if op.get_bind().dialect.name != "postgresql":
         return  # SQLite has no roles: the app reads the columns directly there.
 
-    # Arguments are named unlike any column: in a SQL function a column of
-    # the same name would take precedence over the argument.
-    op.execute(
-        """
-        CREATE FUNCTION password_hash_for_login(login_email text)
-        RETURNS text
-        LANGUAGE sql
-        STABLE
-        SECURITY DEFINER
-        SET search_path = pg_catalog, public, pg_temp
-        AS $$
-            SELECT password_hash
-            FROM public.users
-            WHERE lower(email) = lower(login_email)
-        $$
-        """
-    )
-    op.execute(
-        """
-        CREATE FUNCTION account_with_recovery_code(
-            login_email text, presented_hash text
-        )
-        RETURNS integer
-        LANGUAGE sql
-        STABLE
-        SECURITY DEFINER
-        SET search_path = pg_catalog, public, pg_temp
-        AS $$
-            SELECT id
-            FROM public.users
-            WHERE lower(email) = lower(login_email)
-              AND recovery_code_hash = presented_hash
-        $$
-        """
-    )
-    for function in (_PASSWORD_HASH, _RECOVERY_CODE):
+    for function, definition in FUNCTIONS.items():
+        op.execute(definition)
         # New functions are executable by PUBLIC unless revoked.
         op.execute(f"REVOKE ALL ON FUNCTION {function} FROM PUBLIC")
         op.execute(f"GRANT EXECUTE ON FUNCTION {function} TO {ROLE}")
