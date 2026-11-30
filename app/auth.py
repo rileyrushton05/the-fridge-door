@@ -15,6 +15,9 @@ The rules, and why:
   against session fixation.
 - **Sessions expire after 30 days without a visit.** A visit pushes the
   expiry back, but at most once an hour, so ordinary reads are not writes.
+  An account's session also ends a year after sign-in however often it
+  visits, so a stolen cookie cannot be kept alive for ever. A guest's has
+  no such cap: their cookie is their only way back to their meals.
 - **Login never says which half was wrong**, and costs the same time either
   way (`verify_password`), so it cannot be used to discover who has an
   account. Signup, unavoidably, says an email is taken; how often one
@@ -93,6 +96,10 @@ from app.security import (
 
 #: How long a session survives without a visit.
 SESSION_LIFETIME = timedelta(days=30)
+#: How long an account's session survives at all, however often it visits:
+#: the sliding window alone would keep a stolen cookie working for as long
+#: as it kept being used. Guests have no cap (`authenticate`).
+MAX_SESSION_AGE = timedelta(days=365)
 #: How stale an expiry may get before a visit pushes it back. Without this,
 #: every request, reads included, would write to the sessions table.
 REFRESH_INTERVAL = timedelta(hours=1)
@@ -191,9 +198,19 @@ class AuthService:
             )
         row, user = found
 
-        if _as_utc(row.expires_at) - self._now < SESSION_LIFETIME - REFRESH_INTERVAL:
-            self._sessions.extend(token_hash, self._now + SESSION_LIFETIME)
-            self._users.touch(persisted_id(user), self._now)
+        expires_at = _as_utc(row.expires_at)
+        if expires_at - self._now < SESSION_LIFETIME - REFRESH_INTERVAL:
+            extended = self._now + SESSION_LIFETIME
+            if not user.is_guest and row.created_at is not None:
+                # Never past a year from sign-in. Not for a guest, whose
+                # cookie is their only way in: ending it would lose their
+                # meals for good and protect nothing.
+                extended = min(extended, _as_utc(row.created_at) + MAX_SESSION_AGE)
+            # At the cap the expiry stops moving, and is not rewritten with
+            # the same value on every request.
+            if extended > expires_at:
+                self._sessions.extend(token_hash, extended)
+                self._users.touch(persisted_id(user), self._now)
 
         return _current(user, token_hash)
 
@@ -617,7 +634,12 @@ class AuthService:
         token = new_session_token()
         token_hash = hash_session_token(token)
         user_id = persisted_id(user)
-        self._sessions.create(token_hash, user_id, self._now + SESSION_LIFETIME)
+        self._sessions.create(
+            token_hash,
+            user_id,
+            started_at=self._now,
+            expires_at=self._now + SESSION_LIFETIME,
+        )
         self._users.touch(user_id, self._now)
         return SignedIn(
             user=_current(user, token_hash),

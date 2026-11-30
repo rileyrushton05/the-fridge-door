@@ -997,9 +997,24 @@ class SessionRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def create(self, token_hash: str, user_id: int, expires_at: datetime) -> None:
+    def create(
+        self,
+        token_hash: str,
+        user_id: int,
+        *,
+        started_at: datetime,
+        expires_at: datetime,
+    ) -> None:
+        # `started_at` from the same clock as the expiry, rather than the
+        # database's default, so the cap on a session's age (app/auth.py)
+        # is measured from the moment the app said it began.
         self._session.add(
-            SessionRow(token_hash=token_hash, user_id=user_id, expires_at=expires_at)
+            SessionRow(
+                token_hash=token_hash,
+                user_id=user_id,
+                created_at=started_at,
+                expires_at=expires_at,
+            )
         )
         self._session.flush()
 
