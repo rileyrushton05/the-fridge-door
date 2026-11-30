@@ -895,6 +895,15 @@ class GroceryRepository(_Repository):
         )
 
 
+#: The database functions through which the app's role reaches the
+#: credential hashes on Postgres (migration 20261130_0007), by signature.
+#: Readiness checks the role may call each one.
+CREDENTIAL_LOOKUPS = (
+    "password_hash_for_login(text)",
+    "account_with_recovery_code(text, text)",
+)
+
+
 class UserRepository:
     """Accounts. Not bound to a user, since its job is to find one."""
 
@@ -943,9 +952,10 @@ class UserRepository:
     # --- The hashes, one account at a time ------------------------------------
     #
     # `User` never loads these (app/models.py). In Postgres the app's role
-    # reaches them only through two functions run with the owner's rights
-    # (migration 20261130_0007); SQLite has no roles, so there they are read
-    # directly, with the same answers.
+    # cannot read the columns (migration 20261201_0008) and reaches them only
+    # through two functions run with the owner's rights (`CREDENTIAL_LOOKUPS`);
+    # SQLite has no roles, so there they are read directly, with the same
+    # answers.
 
     def password_hash_for(self, email: str) -> str | None:
         """The password hash of the account with that email, ignoring case,

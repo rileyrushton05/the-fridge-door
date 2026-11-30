@@ -103,10 +103,25 @@ class _Timestamps(SQLModel):
     updated_at: datetime | None = _timestamp(onupdate=True)
 
 
+#: The `Column.info` key marking a column the app's database role may write
+#: but not read (migration 20261201_0008). Readiness and the tests find
+#: such columns by it.
+WRITE_ONLY = "write_only"
+
+
+def is_write_only(column: Column[Any]) -> bool:
+    """Whether the app's role is denied reading this column."""
+    return bool(column.info.get(WRITE_ONLY))
+
+
 #: The two credential columns, declared here so the mapper can defer them
 #: (`User.__mapper_args__`). Their types are what SQLModel gives `str | None`.
-_PASSWORD_HASH = Column("password_hash", AutoString(), nullable=True)
-_RECOVERY_CODE_HASH = Column("recovery_code_hash", AutoString(), nullable=True)
+_PASSWORD_HASH = Column(
+    "password_hash", AutoString(), nullable=True, info={WRITE_ONLY: True}
+)
+_RECOVERY_CODE_HASH = Column(
+    "recovery_code_hash", AutoString(), nullable=True, info={WRITE_ONLY: True}
+)
 
 
 class User(_Timestamps, table=True):
@@ -126,8 +141,9 @@ class User(_Timestamps, table=True):
     they are deferred, and reading one through a user raises rather than
     quietly querying it. The repository asks for them one at a time,
     through the database functions that are the only way the app's role
-    reaches them (migration 20261130_0007). So no query that returns users
-    carries anyone's hashes, wherever its results end up.
+    reaches them (migration 20261130_0007). On Postgres the role cannot
+    read the columns at all (migration 20261201_0008), so no query that
+    returns users carries anyone's hashes, wherever its results end up.
     """
 
     __tablename__: str = "users"  # pyright: ignore[reportIncompatibleVariableOverride]
@@ -150,6 +166,11 @@ class User(_Timestamps, table=True):
             "recovery_code_hash IS NULL OR email IS NOT NULL",
             name="recovery_code_needs_login",
         ),
+        # The flag the app reads in place of the hash cannot drift from it.
+        CheckConstraint(
+            "has_recovery_code = (recovery_code_hash IS NOT NULL)",
+            name="recovery_code_flag_matches",
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -163,7 +184,8 @@ class User(_Timestamps, table=True):
     #: a user, like the password hash.
     recovery_code_hash: str | None = Field(default=None, sa_column=_RECOVERY_CODE_HASH)
     #: Whether `recovery_code_hash` is set, readable without reading it
-    #: (migration 20261130_0007). Kept in step by the repository.
+    #: (migration 20261130_0007). Kept in step by the repository, and held
+    #: to it by a check (migration 20261201_0008).
     has_recovery_code: bool = Field(
         default=False, sa_column_kwargs={"server_default": false()}
     )

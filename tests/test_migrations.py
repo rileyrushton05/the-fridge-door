@@ -17,6 +17,7 @@ import pytest
 from database_safety import assert_disposable
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 
 from app.migrations import downgrade_to, upgrade_to
 
@@ -326,3 +327,26 @@ def test_has_recovery_code_is_filled_in_for_existing_accounts(database):
         (2, False),
         (3, False),
     ]
+
+
+# --- Hashes write-only (20261201_0008) ---------------------------------------------
+
+
+def test_the_recovery_code_flag_is_refilled_before_it_is_enforced(database):
+    url, engine = database
+    upgrade_to(url, "20261130_0007")
+    # As code from before 20261130_0007 left them: a code's hash, no flag.
+    _run(
+        engine,
+        "INSERT INTO users (id, email, password_hash, recovery_code_hash, "
+        "has_recovery_code, is_guest) "
+        "VALUES (1, 'made-in-between@example.com', 'h', 'code-hash', false, false)",
+    )
+
+    upgrade_to(url, "20261201_0008")
+
+    assert _rows(engine, "SELECT has_recovery_code FROM users") == [(True,)]
+    with pytest.raises(IntegrityError):
+        _run(engine, "UPDATE users SET has_recovery_code = false")
+    with pytest.raises(IntegrityError):
+        _run(engine, "UPDATE users SET recovery_code_hash = NULL")

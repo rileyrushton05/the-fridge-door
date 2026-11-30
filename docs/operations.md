@@ -60,6 +60,14 @@ from the branch, with the owner's URL, on the `preview` Neon branch first
 are written additively so the code already running is unaffected. After the
 merge, the workflow finds nothing left to do.
 
+**Deploy first, then migrate,** for a migration that takes something away
+(a column, a table, a privilege): it runs once the code that stopped
+needing it is live, so the code running at any moment has what it uses.
+Apply it to the `preview` branch from the pull request as usual; merging
+then starts the Vercel deploy and the waiting workflow together, and the
+reviewer approves the workflow only once the deploy is live. Migration
+`20261201_0008` (the hashes made write-only) was the first.
+
 In CI, `alembic check` fails the build if a model change ships without a
 migration, the whole history is downgraded to an empty database to prove
 each step is reversible, and a test checks that every index the models

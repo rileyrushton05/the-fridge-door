@@ -22,14 +22,16 @@ from sqlalchemy.exc import DBAPIError, ProgrammingError
 from sqlmodel import Session, select
 
 from app.db import RUNTIME_ROLE, act_as, is_local_database
-from app.migrations import upgrade_to_head
+from app.migrations import downgrade_to, upgrade_to_head
 from app.models import (
     ALL_TABLES,
     REFERENCE_TABLES,
     Ingredient,
     Meal,
     MealIngredient,
+    User,
     WeeklyPlan,
+    is_write_only,
 )
 from app.readiness import check_database_ready
 
@@ -296,6 +298,79 @@ def test_each_lookup_is_hardened_as_postgres_documents(
     assert app_may is True
 
 
+# --- The hashes are write-only (migration 20261201_0008) ----------------------------
+#
+# The functions above are the only way the app's role reaches the hashes: the
+# database refuses it the columns themselves, whatever the query.
+
+HASH_COLUMNS = {"password_hash", "recovery_code_hash"}
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "SELECT password_hash FROM users",
+        "SELECT recovery_code_hash FROM users",
+        "SELECT * FROM users",
+        "SELECT users FROM users",
+        # Filtering on a hash would answer questions about it, one bit at a time.
+        "SELECT id FROM users WHERE password_hash LIKE '$argon2%'",
+        "SELECT id FROM users WHERE recovery_code_hash = 'x'",
+        "UPDATE users SET email = email WHERE password_hash IS NOT NULL",
+        "UPDATE users SET email = email RETURNING recovery_code_hash",
+    ],
+)
+def test_the_runtime_role_cannot_read_either_hash(
+    account_with_credentials: int, app_role: Engine, statement: str
+) -> None:
+    with app_role.connect() as connection, pytest.raises(ProgrammingError) as caught:
+        connection.execute(text(statement))
+    assert caught.value.orig is not None
+    assert caught.value.orig.sqlstate == "42501"  # insufficient_privilege
+
+
+def test_the_runtime_role_still_sets_a_hash_and_reads_the_rest(
+    account_with_credentials: int, owner: Engine, app_role: Engine
+) -> None:
+    with app_role.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE users SET password_hash = 'replaced', "
+                "recovery_code_hash = NULL, has_recovery_code = false WHERE id = :id"
+            ),
+            {"id": account_with_credentials},
+        )
+        email = connection.execute(
+            text("SELECT email FROM users WHERE id = :id"),
+            {"id": account_with_credentials},
+        ).scalar_one()
+    with owner.connect() as connection:
+        stored = connection.execute(
+            text("SELECT password_hash, recovery_code_hash FROM users WHERE id = :id"),
+            {"id": account_with_credentials},
+        ).one()
+    assert email is not None
+    assert tuple(stored) == ("replaced", None)
+
+
+def test_the_runtime_role_may_read_every_users_column_but_the_hashes(
+    owner: Engine,
+) -> None:
+    """Against the models, so a column added to `users` by a migration that
+    forgets to grant it fails here (and in readiness) rather than in use."""
+    columns = User.__table__.columns  # type: ignore[attr-defined]
+    with owner.connect() as connection:
+        readable = {
+            column.name: connection.execute(
+                text("SELECT has_column_privilege(:role, 'users', :column, 'SELECT')"),
+                {"role": RUNTIME_ROLE, "column": column.name},
+            ).scalar_one()
+            for column in columns
+        }
+    assert {name for name, may in readable.items() if not may} == HASH_COLUMNS
+    assert {column.name for column in columns if is_write_only(column)} == HASH_COLUMNS
+
+
 # --- Reading -----------------------------------------------------------------------
 
 
@@ -417,6 +492,18 @@ def test_readiness_restores_connection_timeouts(owner: Engine, fail: bool) -> No
         engine.dispose()
 
 
+def test_readiness_passes_before_and_after_the_hashes_become_write_only(
+    owner: Engine, runtime_client
+) -> None:
+    """The code is deployed before migration 20261201_0008 runs, so its
+    readiness check has to accept the whole-table grant it replaces."""
+    url = os.environ["TEST_DATABASE_URL"]
+    downgrade_to(url, "20261130_0007")
+    assert runtime_client.get("/health/ready").json() == {"status": "ok"}
+    upgrade_to_head(url)
+    assert runtime_client.get("/health/ready").json() == {"status": "ok"}
+
+
 def test_readiness_checks_the_rls_helper_when_another_table_uses_rls(
     owner: Engine, runtime_client
 ) -> None:
@@ -436,11 +523,14 @@ def test_readiness_checks_the_rls_helper_when_another_table_uses_rls(
     "revocation",
     [
         f"REVOKE SELECT ON users FROM {RUNTIME_ROLE}",
+        f"REVOKE SELECT (email) ON users FROM {RUNTIME_ROLE}",
         f"REVOKE INSERT ON meals FROM {RUNTIME_ROLE}",
         f"REVOKE UPDATE ON sessions FROM {RUNTIME_ROLE}",
         f"REVOKE DELETE ON weekly_plans FROM {RUNTIME_ROLE}",
         f"REVOKE USAGE ON SEQUENCE users_id_seq FROM {RUNTIME_ROLE}",
         f"REVOKE EXECUTE ON FUNCTION current_app_user_id() FROM PUBLIC, {RUNTIME_ROLE}",
+        f"REVOKE EXECUTE ON FUNCTION password_hash_for_login(text) FROM {RUNTIME_ROLE}",
+        "ALTER TABLE users DROP COLUMN recovery_code_hash CASCADE",
     ],
 )
 def test_readiness_refuses_missing_runtime_permissions(

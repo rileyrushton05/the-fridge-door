@@ -90,7 +90,8 @@ which gains credentials when claimed. Check constraints keep these
 consistent: an email always has a password hash and vice versa, and a guest
 never has an email. Emails are unique ignoring case. The two hashes are
 never loaded with a user; `has_recovery_code` answers whether a code exists
-without reading it (see [credential lookups](#credential-lookups)).
+without reading it, and a check keeps it in agreement with the hash (see
+[credential lookups](#credential-lookups)).
 
 **sessions.** A signed-in browser. The cookie holds a random token and the
 table holds only its SHA-256, so a copy of the table cannot be replayed as
@@ -184,12 +185,24 @@ through two functions, which run with the owner's rights:
 Each is `SECURITY DEFINER` written the way Postgres documents as safe: a
 fixed `search_path` ending in `pg_temp`, the table named with its schema, no
 dynamic SQL, and `EXECUTE` revoked from `PUBLIC` and granted to
-`meal_planner_app` alone. A follow-up migration takes away the role's right
-to read the two columns directly, so these become the only way. What they
-do not stop: someone who can run any SQL as the app's role can still ask
-for one account's password hash at a time. They close the bulk read, not
-every read. SQLite has no roles, so there the repository reads the columns
-itself, with the same answers.
+`meal_planner_app` alone.
+
+They are the only way, because the role cannot read the two columns
+(migration `20261201_0008`). Its `SELECT` on `users` is granted column by
+column, every column but the hashes, while `INSERT`, `UPDATE` and `DELETE`
+stay table-wide, so it can still set a new password or code. Postgres
+refuses any statement that names a hash for reading: selecting it,
+`SELECT *`, filtering on it, or returning it from an `UPDATE`. The model
+marks the two columns write-only (`Column.info`), and readiness checks the
+grants against that: every other column readable, these two writable,
+both functions callable. A column added to `users` later needs its own
+`GRANT SELECT (column)` in its migration, or readiness and
+`tests/test_rls.py` fail.
+
+What this does not stop: someone who can run any SQL as the app's role can
+still ask for one account's password hash at a time, through the function.
+It closes the bulk read, not every read. SQLite has no roles, so there the
+repository reads the columns itself, with the same answers.
 
 ## Ownership of what a row points at
 
