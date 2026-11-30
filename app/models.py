@@ -103,10 +103,25 @@ class _Timestamps(SQLModel):
     updated_at: datetime | None = _timestamp(onupdate=True)
 
 
+#: The `Column.info` key marking a column the app's database role may write
+#: but not read (migration 20261201_0008). Readiness and the tests find
+#: such columns by it.
+WRITE_ONLY = "write_only"
+
+
+def is_write_only(column: Column[Any]) -> bool:
+    """Whether the app's role is denied reading this column."""
+    return bool(column.info.get(WRITE_ONLY))
+
+
 #: The two credential columns, declared here so the mapper can defer them
 #: (`User.__mapper_args__`). Their types are what SQLModel gives `str | None`.
-_PASSWORD_HASH = Column("password_hash", AutoString(), nullable=True)
-_RECOVERY_CODE_HASH = Column("recovery_code_hash", AutoString(), nullable=True)
+_PASSWORD_HASH = Column(
+    "password_hash", AutoString(), nullable=True, info={WRITE_ONLY: True}
+)
+_RECOVERY_CODE_HASH = Column(
+    "recovery_code_hash", AutoString(), nullable=True, info={WRITE_ONLY: True}
+)
 
 
 class User(_Timestamps, table=True):

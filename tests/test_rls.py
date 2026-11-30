@@ -441,6 +441,8 @@ def test_readiness_checks_the_rls_helper_when_another_table_uses_rls(
         f"REVOKE DELETE ON weekly_plans FROM {RUNTIME_ROLE}",
         f"REVOKE USAGE ON SEQUENCE users_id_seq FROM {RUNTIME_ROLE}",
         f"REVOKE EXECUTE ON FUNCTION current_app_user_id() FROM PUBLIC, {RUNTIME_ROLE}",
+        f"REVOKE EXECUTE ON FUNCTION password_hash_for_login(text) FROM {RUNTIME_ROLE}",
+        "ALTER TABLE users DROP COLUMN recovery_code_hash CASCADE",
     ],
 )
 def test_readiness_refuses_missing_runtime_permissions(
