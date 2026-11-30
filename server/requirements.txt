@@ -1,6 +1,6 @@
 # Vercel installs Python dependencies for the serverless function from this
 # file. Keep in sync with requirements-api.txt.
-sqlmodel==0.0.48
-psycopg[binary]==3.3.8
+sqlmodel==0.0.50
+psycopg[binary]==3.3.9
 alembic==1.20.1
-fastapi==0.162.0
+fastapi==0.163.1
