@@ -13,8 +13,10 @@ At signup the app shows a **recovery code** once: 16 characters, 80 random
 bits. Only its SHA-256 is stored (a code that random needs no slow hash).
 Recovering with email and code sets a new password, issues the next code,
 and ends every session. A wrong email and a wrong code get the same answer,
-and guesses share login's throttle. The code can be replaced from the
-Account page, with the password.
+and guesses share login's per-network throttle. They skip its account-wide
+ceiling, which anyone who knows the email can reach: the code is how the
+owner gets back in meanwhile, and 80 random bits need no such ceiling. The
+code can be replaced from the Account page, with the password.
 
 ## Alternatives rejected
 
