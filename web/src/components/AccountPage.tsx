@@ -1,4 +1,12 @@
-import { Download, KeyRound, LoaderCircle, Trash2, TriangleAlert, UserRound } from "lucide-react";
+import {
+  Download,
+  KeyRound,
+  LoaderCircle,
+  LogOut,
+  Trash2,
+  TriangleAlert,
+  UserRound,
+} from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
 import type { Account, AccountExport } from "@/api/types";
@@ -27,6 +35,8 @@ interface Props {
   onExport: () => Promise<AccountExport>;
   /** Resolves once deleted; rejects with the reason (a wrong password). */
   onDelete: (password?: string) => Promise<void>;
+  /** Resolves with how many other browsers were signed out. */
+  onSignOutOthers: () => Promise<number>;
 }
 
 /**
@@ -35,11 +45,18 @@ interface Props {
  * the download is offered right beside it, so nobody deletes first and
  * wishes they had kept a copy.
  */
-export function AccountPage({ account, onReplaceRecoveryCode, onExport, onDelete }: Props) {
+export function AccountPage({
+  account,
+  onReplaceRecoveryCode,
+  onExport,
+  onDelete,
+  onSignOutOthers,
+}: Props) {
   const hasLogin = !account.is_guest && account.email !== null;
   return (
     // One column, at a comfortable reading width, until there is room for
-    // two. Deleting stays last, across the bottom when it is on its own.
+    // two: the account's security side by side, then the download beside
+    // deleting, which stays last.
     <div className="grid max-w-2xl grid-cols-1 gap-6 xl:max-w-none xl:grid-cols-2">
       <section
         aria-labelledby="who"
@@ -61,14 +78,13 @@ export function AccountPage({ account, onReplaceRecoveryCode, onExport, onDelete
       </section>
 
       {hasLogin && (
-        <RecoverySection hasCode={account.has_recovery_code} onReplace={onReplaceRecoveryCode} />
+        <>
+          <RecoverySection hasCode={account.has_recovery_code} onReplace={onReplaceRecoveryCode} />
+          <DevicesSection onSignOutOthers={onSignOutOthers} />
+        </>
       )}
       <ExportSection onExport={onExport} />
-      <DeleteSection
-        account={account}
-        onDelete={onDelete}
-        className={hasLogin ? "xl:col-span-2" : undefined}
-      />
+      <DeleteSection account={account} onDelete={onDelete} />
       <p className="text-sm text-muted-foreground xl:col-span-2">
         <AppLink to="/privacy" className="underline underline-offset-4 hover:text-foreground">
           How The Fridge Door handles your data
@@ -115,6 +131,58 @@ function ExportSection({ onExport }: Pick<Props, "onExport">) {
         {busy ? <LoaderCircle aria-hidden className="animate-spin" /> : <Download aria-hidden />}
         Download my data
       </Button>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Sign out everywhere else, for a computer left signed in or a session
+ * someone else may have. No confirmation: it only takes access away, and
+ * getting it back is a login. This browser stays signed in.
+ */
+function DevicesSection({ onSignOutOthers }: Pick<Props, "onSignOutOthers">) {
+  const [busy, setBusy] = useState(false);
+  const [ended, setEnded] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const signOut = async () => {
+    setBusy(true);
+    setEnded(null);
+    setError(null);
+    try {
+      setEnded(await onSignOutOthers());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That didn't work. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section aria-labelledby="devices" className="space-y-3 rounded-xl border bg-card p-5">
+      <h2 id="devices" className="text-base font-semibold">
+        Signed-in devices
+      </h2>
+      <p className="text-sm text-muted-foreground">
+        Signed in on a computer that isn't yours, or think someone else might be? Sign out
+        everywhere else. You'll stay signed in here.
+      </p>
+      <Button variant="outline" onClick={signOut} disabled={busy}>
+        {busy ? <LoaderCircle aria-hidden className="animate-spin" /> : <LogOut aria-hidden />}
+        Sign out other devices
+      </Button>
+      {ended !== null && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {ended === 0
+            ? "No other devices were signed in."
+            : `Signed out of ${ended} other ${ended === 1 ? "device" : "devices"}.`}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -182,17 +250,13 @@ function RecoverySection({
   );
 }
 
-function DeleteSection({
-  account,
-  onDelete,
-  className,
-}: Pick<Props, "account" | "onDelete"> & { className?: string }) {
+function DeleteSection({ account, onDelete }: Pick<Props, "account" | "onDelete">) {
   const needsPassword = !account.is_guest && account.email !== null;
 
   return (
     <section
       aria-labelledby="delete-account"
-      className={cn("space-y-3 rounded-xl border border-destructive/40 bg-card p-5", className)}
+      className="space-y-3 rounded-xl border border-destructive/40 bg-card p-5"
     >
       <h2 id="delete-account" className="text-base font-semibold">
         {needsPassword ? "Delete your account" : "Delete everything"}

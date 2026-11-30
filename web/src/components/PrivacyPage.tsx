@@ -46,7 +46,7 @@ export function PrivacyPage() {
             ],
             [
               "Your session",
-              "A cookie that keeps you signed in. The app stores only a hash of it, and it ends after 30 days.",
+              "A cookie that keeps you signed in. The app stores only a hash of it, and it ends after 30 days without a visit, or a year after you log in. The Account page can sign out every other device.",
             ],
             [
               "Browsers you've signed in from",

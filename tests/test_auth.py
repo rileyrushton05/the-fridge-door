@@ -15,10 +15,10 @@ from api_client import api_client
 from argon2 import PasswordHasher, extract_parameters, profiles
 from sqlalchemy import text
 
-from app.auth import REFRESH_INTERVAL, SESSION_LIFETIME, AuthService
+from app.auth import MAX_SESSION_AGE, REFRESH_INTERVAL, SESSION_LIFETIME, AuthService
 from app.db import Database
 from app.exceptions import NotSignedInError
-from app.repositories import UserRepository
+from app.repositories import SessionRepository, UserRepository
 from app.security import PASSWORD_PARAMETERS
 from server.deps import SESSION_COOKIE
 from server.main import app
@@ -410,6 +410,65 @@ def test_the_expiry_is_written_at_most_once_an_hour(db, started):
     later = START + REFRESH_INTERVAL + timedelta(minutes=1)
     _at(db, later, started)
     assert _expiry(db) == later + SESSION_LIFETIME
+
+
+def _signed_up_session(db: Database) -> str:
+    with db.transaction() as session:
+        guest = AuthService(session, now=START).start_guest()
+    with db.transaction() as session:
+        current = AuthService(session, now=START).authenticate(guest.token)
+        return (
+            AuthService(session, now=START)
+            .sign_up(current, "cook@example.com", "lettuce harbour spoon")
+            .token
+        )
+
+
+def _visit_daily(db: Database, token: str, days: int) -> None:
+    for day in range(1, days + 1):
+        _at(db, START + timedelta(days=day), token)
+
+
+def test_an_accounts_session_ends_a_year_after_sign_in_however_often_it_visits(db):
+    """The sliding window alone would keep a stolen cookie alive for as long
+    as it kept being used. The cap ends it regardless."""
+    token = _signed_up_session(db)
+    _visit_daily(db, token, MAX_SESSION_AGE.days - 1)
+
+    assert _at(db, START + MAX_SESSION_AGE - timedelta(minutes=1), token)
+    with pytest.raises(NotSignedInError):
+        _at(db, START + MAX_SESSION_AGE + timedelta(minutes=1), token)
+
+
+def test_near_the_cap_the_expiry_stops_moving_and_stops_being_written(db, monkeypatch):
+    token = _signed_up_session(db)
+    _visit_daily(db, token, MAX_SESSION_AGE.days - 10)
+    near = START + MAX_SESSION_AGE - timedelta(days=10)
+    _at(db, near, token)
+    assert _expiry(db) == START + MAX_SESSION_AGE
+
+    # Later visits leave it there, rather than writing the same value on
+    # every request (the refresh is meant to be at most hourly).
+    writes = []
+    original = SessionRepository.extend
+    monkeypatch.setattr(
+        SessionRepository,
+        "extend",
+        lambda self, *args: writes.append(args) or original(self, *args),
+    )
+    _at(db, near + timedelta(days=1), token)
+    _at(db, near + timedelta(days=2), token)
+
+    assert writes == []
+    assert _expiry(db) == START + MAX_SESSION_AGE
+
+
+def test_a_guests_session_has_no_cap(db, started):
+    """For a guest the cookie is the account: ending it would lose their
+    meals for good, and protect nothing."""
+    _visit_daily(db, started, MAX_SESSION_AGE.days + 30)
+
+    assert _at(db, START + MAX_SESSION_AGE + timedelta(days=31), started)
 
 
 def test_the_clock_must_be_timezone_aware(db):
