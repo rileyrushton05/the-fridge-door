@@ -25,7 +25,7 @@ dependencies = [
 [project.optional-dependencies]
 # The HTTP API consumed by the React frontend. Deployed on its own.
 api = [
-    "fastapi==0.163.1",
+    "fastapi==0.165.0",
     "uvicorn[standard]==0.54.0",
     # Error tracking (server/monitoring.py); off unless SENTRY_DSN is set.
     "sentry-sdk==2.75.0",
@@ -41,7 +41,7 @@ dev = [
     "python-dotenv==1.2.4",
     # Lint and format. The frontend has had both since it was written; this
     # keeps the Python held to the same standard rather than a lower one.
-    "ruff==0.17.5",
+    "ruff==0.17.6",
     # Static type checking for app/ and server/, run in CI.
     "pyright==1.1.414",
     # Coverage, with a floor in [tool.coverage.report] that CI enforces.
