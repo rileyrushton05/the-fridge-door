@@ -25,23 +25,23 @@ dependencies = [
 [project.optional-dependencies]
 # The HTTP API consumed by the React frontend. Deployed on its own.
 api = [
-    "fastapi==0.163.1",
-    "uvicorn[standard]==0.54.0",
+    "fastapi==0.165.0",
+    "uvicorn[standard]==0.55.0",
     # Error tracking (server/monitoring.py); off unless SENTRY_DSN is set.
     "sentry-sdk==2.75.0",
     # Fetching a recipe page someone linked (app/fetch.py).
-    "httpx==0.28.1",
+    "httpx==0.29.0",
 ]
 dev = [
     "meal-planner[api]",
     "pytest==9.2.0",
     # Drives the API in tests via fastapi.testclient.
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     # Loads .env for local work; deployments use real environment variables.
     "python-dotenv==1.2.4",
     # Lint and format. The frontend has had both since it was written; this
     # keeps the Python held to the same standard rather than a lower one.
-    "ruff==0.17.5",
+    "ruff==0.17.6",
     # Static type checking for app/ and server/, run in CI.
     "pyright==1.1.414",
     # Coverage, with a floor in [tool.coverage.report] that CI enforces.
