@@ -46,9 +46,11 @@ import type {
   IngredientLine,
   IngredientSuggestion,
   Meal,
+  MealTimes,
   WeekPlan,
 } from "../api/types";
 import { parseWeek, useSearchParam } from "../lib/location";
+import { withMealTimes } from "../lib/mealTimes";
 
 type Library = Pick<AppState, "meals" | "ingredient_suggestions" | "templates" | "meal_times">;
 
@@ -60,16 +62,6 @@ type Library = Pick<AppState, "meals" | "ingredient_suggestions" | "templates" |
  *   for a connection.
  */
 export type Freshness = "live" | "updating" | "offline";
-
-/**
- * The app plans dinners. The API can hold a breakfast and a lunch for a day
- * too, and until there is somewhere to show them they are left out here:
- * the pages keep one meal per day, and would take a lunch for the dinner.
- */
-const dinnersOnly = (plan: WeekPlan): WeekPlan => ({
-  ...plan,
-  days: plan.days.filter((day) => day.slot === "dinner"),
-});
 
 type SuggestionRequest = { weekStart: string; empty: Day[]; planned: number[] };
 type CheckRequest = { weekStart: string; key: string; state: CheckState | null };
@@ -115,7 +107,6 @@ export function usePlanner({
   const plan = useQuery({
     queryKey: queryKeys.plan(week),
     queryFn: () => api.getPlan(week),
-    select: dinnersOnly,
     // Not while the library is being fetched: its answer includes this
     // week's plan. (That happens when a visit opens on the last one's data,
     // with every entry due to be fetched again.)
@@ -149,6 +140,13 @@ export function usePlanner({
       queryKey: weekStart ? queryKeys.grocery(weekStart) : queryKeys.groceries,
     });
 
+  /** What a change shows about which meals of the day a meal suits, as the
+   *  server will work it out on the next load (app/meal_times.py). */
+  const learnMealTimes = (learned: readonly MealTimes[]) =>
+    queryClient.setQueryData<Library>(queryKeys.library, (current) =>
+      current ? { ...current, meal_times: withMealTimes(current.meal_times, learned) } : current,
+    );
+
   /** Replace one meal in the library, or append it if it is new. */
   const upsertMeal = (meal: Meal) => {
     queryClient.setQueryData<Library>(queryKeys.library, (current) =>
@@ -166,6 +164,10 @@ export function usePlanner({
           }
         : current,
     );
+    const template = queryClient
+      .getQueryData<Library>(queryKeys.library)
+      ?.templates.find((t) => t.name.toLowerCase() === meal.name.toLowerCase());
+    if (template) learnMealTimes([{ meal_id: meal.id, good_for: template.good_for }]);
     forgetGroceries();
   };
 
@@ -297,6 +299,11 @@ export function usePlanner({
     // so switching week mid-request cannot file the plan under the wrong one.
     onSuccess: (saved) => {
       queryClient.setQueryData(queryKeys.plan(saved.week_start), saved);
+      learnMealTimes(
+        saved.days.flatMap(({ meal_id, slot }) =>
+          meal_id === null ? [] : [{ meal_id, good_for: [slot] }],
+        ),
+      );
       forgetGroceries(saved.week_start);
     },
     onError: report,

@@ -193,20 +193,19 @@ describe("weeks already visited", () => {
     await waitFor(() => expect(result.current.state?.plan[0].meal_id).toBe(1));
   });
 
-  it("shows dinners only, never a day's lunch in its place", async () => {
-    // A page open since before the app offered lunches must not take one for
-    // the dinner: it would show it there, and save it over the real one.
-    mocked.getState.mockResolvedValue(
-      makeState({
-        week_start: "2026-08-24",
-        meals: [makeMeal({ id: 1, name: "Spaghetti" }), makeMeal({ id: 2, name: "Soup" })],
-        plan: [...plan(1), { day: "Monday", slot: "lunch", meal_id: 2, servings: 1 }],
-      }),
-    );
-
+  it("learns from a save that a meal is a lunch, for the weeks after", async () => {
+    // The server works this out on the next load; until then a meal just
+    // had for lunch should be offered for lunch next week too.
     const { result } = await renderPlanner();
+    const lunch = { day: "Monday" as const, slot: "lunch" as const, meal_id: 1, servings: 1 };
+    mocked.setPlan.mockResolvedValue({ week_start: "2026-08-24", days: [...plan(null), lunch] });
 
-    expect(result.current.state?.plan).toEqual(plan(1));
+    await act(() => result.current.savePlan("2026-08-24", [lunch]));
+
+    expect(result.current.state?.plan).toContainEqual(lunch);
+    act(() => result.current.setWeek("2026-08-31"));
+    await waitFor(() => expect(result.current.state?.week_start).toBe("2026-08-31"));
+    expect(result.current.state?.meal_times).toEqual([{ meal_id: 1, good_for: ["lunch"] }]);
   });
 
   it("unassigns a deleted meal from every cached week without refetching", async () => {

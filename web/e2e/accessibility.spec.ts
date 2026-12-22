@@ -69,6 +69,17 @@ for (const viewport of SIZES) {
       await expectAccessible(page, "a meal search with no match");
       await escape(page);
 
+      await page.getByRole("button", { name: "Add breakfast or lunch on Monday" }).click();
+      const breakfast = page.getByRole("dialog", { name: "Choose breakfast for Monday" });
+      await expect(breakfast.getByRole("group", { name: "Ideas" })).toBeVisible();
+      await expectAccessible(page, "adding a breakfast");
+      await breakfast.getByRole("option", { name: /^Porridge/ }).click();
+      const details = page.getByRole("dialog", { name: "Breakfast on Monday" });
+      await details.getByRole("button", { name: "Every weekday" }).click();
+      await expectAccessible(page, "a breakfast's details");
+      await escape(page);
+      await expectAccessible(page, "the plan with breakfasts");
+
       await page.getByRole("button", { name: /^Fill \d+ empty days?$/ }).click();
       await expect(page.getByRole("button", { name: /^Undo / })).toBeVisible();
       await expectAccessible(page, "the plan after filling it");

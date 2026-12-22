@@ -1,12 +1,13 @@
 import { ArrowRight, Plus } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 
-import type { Day, Meal } from "@/api/types";
+import type { Day, Meal, MealSlot } from "@/api/types";
 import { AppLink } from "@/components/AppLink";
 import { MealAvatar } from "@/components/meals/MealAvatar";
 import { DAY_EDGE } from "@/components/plan/days";
 import { MealPicker } from "@/components/plan/MealPicker";
 import { buttonVariants } from "@/components/ui/button";
+import type { ChoiceGroup } from "@/lib/mealTimes";
 import { formatAmount, scaledIngredients } from "@/lib/quantities";
 import { cn } from "@/lib/utils";
 
@@ -25,8 +26,11 @@ export function TonightCard({
   meal,
   servings,
   tomorrow,
-  meals,
+  alsoToday,
+  hasMeals,
+  suggestable,
   plannedIds,
+  choices,
   onPick,
   onCreate,
 }: {
@@ -40,8 +44,13 @@ export function TonightCard({
   servings: number;
   /** The next day's meal, for what to buy or thaw ahead; absent on Sunday. */
   tomorrow: { day: Day; meal: Meal | null } | null;
-  meals: readonly Meal[];
+  /** The day's breakfast and lunch, where there are any. */
+  alsoToday: readonly { slot: MealSlot; meal: Meal }[];
+  hasMeals: boolean;
+  /** Meals fit to suggest for dinner. */
+  suggestable: readonly Meal[];
   plannedIds: ReadonlySet<number>;
+  choices: (query: string) => ChoiceGroup[];
   onPick: (meal: Meal) => void;
   onCreate: (name: string) => void;
 }) {
@@ -49,14 +58,13 @@ export function TonightCard({
   const ingredients = meal ? scaledIngredients(meal, servings) : [];
   // A few meals to plan in one click: ones not yet had this week first,
   // for variety, then repeats. The search is there for everything else.
-  const suggestions = [...meals]
+  const suggestions = [...suggestable]
     .sort((a, b) => Number(plannedIds.has(a.id)) - Number(plannedIds.has(b.id)))
     .slice(0, MAX_SUGGESTIONS);
 
   const picker = (label: string, trigger: string, content: ReactNode) => (
     <MealPicker
-      meals={meals}
-      plannedIds={plannedIds}
+      choices={choices}
       current={meal}
       title={`Choose a meal for ${when}`}
       triggerLabel={label}
@@ -153,7 +161,7 @@ export function TonightCard({
             Nothing planned yet
           </p>
           <p className="text-sm text-muted-foreground">
-            {meals.length
+            {hasMeals
               ? "Choose one of your meals, or type a new one. It's saved to your plan straight away."
               : "Type a meal's name to create it and plan it in one go."}
           </p>
@@ -189,9 +197,24 @@ export function TonightCard({
       )}
 
       {/* At the foot of the card however tall the card is beside the stats. */}
-      {tomorrow && (
+      {(tomorrow || alsoToday.length > 0) && (
         <div className="mt-auto pt-6">
-          <p className="flex flex-wrap items-center gap-x-2 border-t pt-4 text-sm">
+          <div className="space-y-2 border-t pt-4 text-sm">
+            {alsoToday.length > 0 && (
+              <p className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                {alsoToday.map(({ slot, meal: other }) => (
+                  <span key={slot} className="flex items-center gap-2">
+                    <span className="text-muted-foreground">
+                      {slot === "breakfast" ? "Breakfast" : "Lunch"}
+                    </span>{" "}
+                    <MealAvatar meal={other} size="sm" />
+                    <span className="font-medium">{other.name}</span>
+                  </span>
+                ))}
+              </p>
+            )}
+            {tomorrow && (
+              <p className="flex flex-wrap items-center gap-x-2">
             <span className="text-muted-foreground">Tomorrow</span>
             {tomorrow.meal ? (
               <span className="flex items-center gap-2 font-medium">
@@ -208,7 +231,9 @@ export function TonightCard({
                 <ArrowRight aria-hidden className="size-3.5" />
               </AppLink>
             )}
-          </p>
+              </p>
+            )}
+          </div>
         </div>
       )}
     </section>

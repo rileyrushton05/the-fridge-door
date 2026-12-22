@@ -1,13 +1,15 @@
 import { Check, CopyIcon, LoaderCircle, Sparkles, TriangleAlert, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import type { AppState, Day, DayAssignment, Meal, PlanSuggestions, WeekPlan } from "@/api/types";
-import { DAYS } from "@/api/types";
+import type { AppState, Day, DayAssignment, Meal, MealSlot, PlanSuggestions, WeekPlan } from "@/api/types";
+import { DAYS, MEAL_SLOTS } from "@/api/types";
 import { DayCard } from "@/components/plan/DayCard";
+import { ExtraMeals } from "@/components/plan/ExtraMeals";
 import { Button } from "@/components/ui/button";
 import { useAutoSavedPlan } from "@/hooks/useAutoSavedPlan";
 import { addDays, fromIso, toIso } from "@/lib/dates";
 import { useSearchParam } from "@/lib/location";
+import { choicesFor, couldBe, knownTimes } from "@/lib/mealTimes";
 
 /** A day named in the address, or "" for none (or one that is not a day). */
 const parseDay = (raw: string | null): Day | "" =>
@@ -20,13 +22,15 @@ interface Props {
   onCopyPrevious: (weekStart: string) => Promise<WeekPlan | null>;
   /** Resolve with the new meal, or null if it could not be made. */
   onCreateMeal: (name: string, servings: number) => Promise<Meal | null>;
+  onAddFromTemplate: (name: string) => Promise<Meal | null>;
   /** Meals for the empty days, or null if that failed. Saves nothing. */
   onSuggest: (weekStart: string, empty: Day[], planned: number[]) => Promise<PlanSuggestions | null>;
 }
 
 /**
- * The week, a card per day. Click a day, type a few letters, Enter: the
- * meal is planned and saved. Every change can be undone.
+ * The week, a card per day. Click a day, type a few letters, Enter: its
+ * dinner is planned and saved. Breakfast and lunch are there to add, and
+ * never count as missing. Every change can be undone.
  */
 export function WeeklyPlanTab({
   state,
@@ -34,18 +38,35 @@ export function WeeklyPlanTab({
   onSave,
   onCopyPrevious,
   onCreateMeal,
+  onAddFromTemplate,
   onSuggest,
 }: Props) {
   const week = state.week_start;
   const plan = useAutoSavedPlan({ weekStart: week, plan: state.plan, save: onSave });
   const mealsById = new Map(state.meals.map((m) => [m.id, m]));
-  const plannedIds = new Set(
-    DAYS.map((day) => plan.draft[day].meal_id).filter((id): id is number => id !== null),
-  );
-  const filled = DAYS.filter((day) => plan.draft[day].meal_id !== null).length;
-  const empty = DAYS.filter((day) => plan.draft[day].meal_id === null);
-  // Something left to suggest: a meal not already on this week.
-  const canFill = empty.length > 0 && state.meals.some((m) => !plannedIds.has(m.id));
+  const plannedAs = (slots: readonly MealSlot[]) =>
+    new Set(
+      DAYS.flatMap((day) => slots.map((slot) => plan.draft[day][slot]?.meal_id ?? null)).filter(
+        (id) => id !== null,
+      ),
+    );
+  const plannedIds = plannedAs(MEAL_SLOTS);
+  const known = knownTimes(state.meal_times);
+  const choices = (slot: MealSlot, query: string) =>
+    choicesFor({
+      slot,
+      meals: state.meals,
+      templates: state.templates,
+      known,
+      thisWeek: plannedAs([slot]),
+      query,
+    });
+  const empty = DAYS.filter((day) => plan.draft[day].dinner.meal_id === null);
+  const filled = DAYS.length - empty.length;
+  // Something left to suggest: a dinner not already on this week.
+  const canFill =
+    empty.length > 0 &&
+    state.meals.some((m) => !plannedIds.has(m.id) && couldBe("dinner", m, known));
   // Said once after filling, when there were not enough meals for every day.
   const [fillNote, setFillNote] = useState<{ week: string; text: string } | null>(null);
 
@@ -61,14 +82,16 @@ export function WeeklyPlanTab({
     if (!suggested || suggested.week_start !== week) return;
     const picks = suggested.days.flatMap(({ day, meal_id }) => {
       const meal = meal_id === null ? undefined : mealsById.get(meal_id);
-      return meal && plan.draft[day].meal_id === null ? [{ day, meal }] : [];
+      return meal && plan.draft[day].dinner.meal_id === null
+        ? [{ day, slot: "dinner" as const, meal_id: meal.id, servings: meal.servings }]
+        : [];
     });
-    plan.pickMany(picks, `filling ${picks.length} empty ${picks.length === 1 ? "day" : "days"}`);
+    plan.set(picks, `filling ${picks.length} empty ${picks.length === 1 ? "day" : "days"}`);
     if (picks.length < empty.length) {
       setFillNote({
         week,
         text:
-          `Filled ${picks.length} of ${empty.length} empty days: every other meal is ` +
+          `Filled ${picks.length} of ${empty.length} empty days: every other dinner is ` +
           "already on this week. Add more meals for more variety.",
       });
     }
@@ -145,7 +168,7 @@ export function WeeklyPlanTab({
           week; four, then two, then one as the screen narrows. */}
       <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 week:grid-cols-7">
         {DAYS.map((day, index) => {
-          const assignment = plan.draft[day];
+          const assignment = plan.draft[day].dinner;
           const date = addDays(week, index);
           return (
             <DayCard
@@ -155,8 +178,7 @@ export function WeeklyPlanTab({
               today={date === todayIso}
               assignment={assignment}
               meal={assignment.meal_id === null ? null : (mealsById.get(assignment.meal_id) ?? null)}
-              meals={state.meals}
-              plannedIds={plannedIds}
+              choices={(query) => choices("dinner", query)}
               openOnArrival={openOnArrival === day}
               onPick={(meal) => plan.pick(day, meal)}
               onCreate={async (name) => {
@@ -164,14 +186,21 @@ export function WeeklyPlanTab({
                 if (meal) plan.pick(day, meal);
               }}
               onServings={(servings) =>
-                plan.setDay(
-                  day,
-                  { meal_id: assignment.meal_id, servings },
-                  `${servings} servings on ${day}`,
-                )
+                plan.set([{ ...assignment, servings }], `${servings} servings on ${day}`)
               }
-              onClear={() =>
-                plan.setDay(day, { meal_id: null, servings: null }, `clearing ${day}`)
+              onClear={() => plan.clear(day)}
+              extras={
+                <ExtraMeals
+                  // A new week starts with its popups closed.
+                  key={week}
+                  day={day}
+                  plan={plan}
+                  mealsById={mealsById}
+                  choices={choices}
+                  // A serving each until it is told otherwise.
+                  onCreate={(name) => onCreateMeal(name, 1)}
+                  onIdea={(template) => onAddFromTemplate(template.name)}
+                />
               }
             />
           );
