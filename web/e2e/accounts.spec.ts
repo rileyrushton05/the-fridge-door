@@ -6,7 +6,6 @@ import { expect, test, watchForCspViolations } from "./fixtures.ts";
 
 import {
   addMeal,
-  dayPicker,
   expectGuest,
   expectSignedInAs,
   goTo,
@@ -50,7 +49,7 @@ test("each visitor gets their own guest session, invisible to anyone else", asyn
   }
 });
 
-test("a first visit lands in a guest session with sample meals planned this week", async ({
+test("a first visit lands in a guest session with sample meals planned around today", async ({
   page,
 }) => {
   await page.goto("/");
@@ -58,13 +57,17 @@ test("a first visit lands in a guest session with sample meals planned this week
   // Home is this week, already part filled.
   await expectGuest(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This week");
-  await expect(
-    page.getByRole("region", { name: "The week" }).getByRole("link", { name: /^Monday/ }),
-  ).toContainText("Spaghetti Bolognese");
+  // Whatever day the tests run on, tonight has a meal.
+  await expect(page.getByRole("region", { name: /^Tonight/ })).toContainText(
+    "Spaghetti Bolognese",
+  );
 
+  // Two days are left empty, with meals to fill them.
   await goTo(page, "Plan");
-  await expect(dayPicker(page, "Monday")).toHaveAccessibleName("Monday: Spaghetti Bolognese");
-  await expect(dayPicker(page, "Wednesday")).toHaveAccessibleName("Wednesday: no meal");
+  const empty = page.getByRole("button", { name: /^\w+day: no meal$/ });
+  await expect(empty).toHaveCount(2);
+  await page.getByRole("button", { name: "Fill 2 empty days" }).click();
+  await expect(empty).toHaveCount(0);
 
   await goTo(page, "Meals");
   for (const meal of ["Spaghetti Bolognese", "Tacos", "Butter Chicken"]) {

@@ -34,6 +34,7 @@ from server.routers import (
     monitoring,
     plans,
     recipes,
+    samples,
     state,
 )
 
@@ -114,4 +115,5 @@ app.include_router(ingredients.router)
 app.include_router(recipes.router)
 app.include_router(plans.router)
 app.include_router(groceries.router)
+app.include_router(samples.router)
 app.include_router(monitoring.router)

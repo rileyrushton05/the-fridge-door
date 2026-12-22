@@ -55,6 +55,8 @@ export type SignedUp = Schemas["SignedUp"];
 export type RecoveryCode = Schemas["RecoveryCode"];
 /** How many other browsers were signed out. */
 export type SessionsEnded = Schemas["SessionsEnded"];
+/** The sample meals just deleted. */
+export type SamplesCleared = Schemas["SamplesCleared"];
 /** A download of everything that is the caller's own. */
 export type AccountExport = Schemas["AccountExport"];
 /** The body of every error response (RFC 9457). */

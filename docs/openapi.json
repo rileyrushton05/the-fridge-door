@@ -2178,6 +2178,38 @@
         }
       }
     },
+    "/api/samples": {
+      "delete": {
+        "tags": [
+          "samples"
+        ],
+        "summary": "Delete Samples",
+        "description": "Delete the sample meals and take them off the plan, all or nothing.\n\nMeals the caller added, and samples they have changed, are kept. Safe to\nrepeat: with no samples left it deletes nothing.",
+        "operationId": "delete_samples_api_samples_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamplesCleared"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/monitoring/envelope": {
       "post": {
         "tags": [
@@ -2983,7 +3015,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "GuestStart",
-        "description": "Optional: ask for sample meals, planned in the week containing this\ndate (the browser's own week, since the server cannot know its zone)."
+        "description": "Optional: ask for sample meals, planned in the week containing this\ndate and around it, so that day has a meal. Send the browser's own date\ntoday, since the server cannot know its zone."
       },
       "ImportedRecipe": {
         "properties": {
@@ -3422,6 +3454,23 @@
         ],
         "title": "RecoveryCode",
         "description": "A new recovery code; the one before it no longer works."
+      },
+      "SamplesCleared": {
+        "properties": {
+          "meal_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Meal Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_ids"
+        ],
+        "title": "SamplesCleared",
+        "description": "The sample meals just deleted. Any day they were planned on is empty."
       },
       "SessionsEnded": {
         "properties": {

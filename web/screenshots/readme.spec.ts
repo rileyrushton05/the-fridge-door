@@ -1,10 +1,10 @@
 /**
  * The README's screenshots (see playwright.screenshots.config.ts).
  *
- * A first visit starts a guest with the sample meals on four days; a few
- * more are added from the templates and the whole current week planned, so
- * every page has something real to show. All through the app's own API, as
- * the page itself would, against the throwaway database.
+ * A first visit starts a guest with a sample week; a few more meals are
+ * added from the templates and the whole current week planned, so every page
+ * has something real to show. All through the app's own API, as the page
+ * itself would, against the throwaway database.
  */
 
 import { fileURLToPath } from "node:url";
@@ -47,6 +47,8 @@ async function planTheWeek(page: Page, week: string) {
   const loaded = page.waitForResponse((r) => r.url().includes("/api/state") && r.ok());
   await page.goto("/");
   await loaded;
+  // The week is about to be a real one, so it is not introduced as a sample.
+  await page.evaluate(() => localStorage.removeItem("fridge-door:sample-week"));
   await page.evaluate(
     async ({ week, plan, days }) => {
       const json = { "Content-Type": "application/json" };

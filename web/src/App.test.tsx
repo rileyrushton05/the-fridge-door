@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,7 +8,8 @@ import { ApiError, api } from "@/api/client";
 import { clearLastVisit, restoreLastVisit } from "@/api/persistence";
 import { createQueryClient } from "@/api/queryClient";
 import { SLOW_LOAD_MS } from "@/components/PageSkeleton";
-import { mondayOf } from "@/lib/dates";
+import { addDays, mondayOf } from "@/lib/dates";
+import { forgetSampleWeek, noteSampleWeek } from "@/lib/sampleWeek";
 import { makeMeal, makeState } from "@/test/factories";
 import { saveLastVisit } from "@/test/lastVisit";
 
@@ -18,6 +19,7 @@ vi.mock("@/api/client", async (importOriginal) => ({
     getState: vi.fn(),
     getPlan: vi.fn(),
     getGroceries: vi.fn(),
+    clearSamples: vi.fn(),
     me: vi.fn(),
     signUp: vi.fn(),
     logIn: vi.fn(),
@@ -32,6 +34,7 @@ const mocked = vi.mocked(api);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  forgetSampleWeek();
   window.history.replaceState(null, "", "/");
   mocked.getState.mockImplementation(async (week: string) =>
     makeState({ week_start: week, meals: [makeMeal({ id: 1, name: "Spaghetti" })] }),
@@ -525,5 +528,108 @@ describe("a forgotten password", () => {
       "That email and recovery code don't match an account.",
     );
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("the sample week notice", () => {
+  const thisWeek = mondayOf(new Date());
+  const notice = () => screen.queryByRole("region", { name: "This is a sample week" });
+  const chooseTonight = () => screen.findByRole("button", { name: "Choose a meal for tonight" });
+
+  it("greets a new guest, and says who can see it", async () => {
+    noteSampleWeek(thisWeek);
+    await renderApp();
+
+    await waitFor(() => expect(notice()).toHaveTextContent("Only you can see this planner."));
+  });
+
+  it("is not there for a guest who has been told, nor for an account", async () => {
+    await renderApp();
+    await whoAmI("Guest Not signed in");
+    expect(notice()).not.toBeInTheDocument();
+    cleanup();
+
+    noteSampleWeek(thisWeek);
+    mocked.me.mockResolvedValue({ email: "a@b.co", is_guest: false, has_recovery_code: true });
+    await renderApp();
+    await whoAmI("Account Signed in");
+    expect(notice()).not.toBeInTheDocument();
+  });
+
+  it("is only about the sample week, and changing week leaves focus alone", async () => {
+    const user = userEvent.setup();
+    noteSampleWeek(thisWeek);
+    mocked.getPlan.mockImplementation(async (week: string) => ({ week_start: week, days: [] }));
+    await renderApp();
+    await waitFor(() => expect(notice()).toBeInTheDocument());
+
+    const next = screen.getByRole("button", { name: "Next week" });
+    await user.click(next);
+    await waitFor(() => expect(notice()).not.toBeInTheDocument());
+    expect(mocked.getPlan).toHaveBeenCalledWith(addDays(thisWeek, 7));
+    expect(await screen.findByRole("region", { name: /^Monday/ })).not.toContainElement(
+      document.activeElement as HTMLElement,
+    );
+  });
+
+  it("dismissed, stays away and keeps the meals", async () => {
+    const user = userEvent.setup();
+    noteSampleWeek(thisWeek);
+    await renderApp();
+    await user.click(
+      await screen.findByRole("button", { name: "Dismiss the sample week notice" }),
+    );
+
+    expect(notice()).not.toBeInTheDocument();
+    expect(mocked.clearSamples).not.toHaveBeenCalled();
+    expect(await chooseTonight()).toHaveFocus();
+    cleanup();
+
+    await renderApp();
+    await whoAmI("Guest Not signed in");
+    expect(notice()).not.toBeInTheDocument();
+  });
+
+  const sampled = async (week: string) =>
+    makeState({
+      week_start: week,
+      meals: [makeMeal({ id: 1, name: "Tacos" }), makeMeal({ id: 2, name: "Laksa" })],
+      plan: [
+        { day: "Monday", meal_id: 1, servings: 4 },
+        { day: "Tuesday", meal_id: 2, servings: 4 },
+      ],
+    });
+  const strip = () => screen.getByRole("region", { name: "The week" });
+
+  it("clears the samples once confirmed, and keeps the rest", async () => {
+    const user = userEvent.setup();
+    noteSampleWeek(thisWeek);
+    mocked.getState.mockImplementation(sampled);
+    mocked.clearSamples.mockResolvedValue([1]);
+    await renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "Start with an empty week" }));
+    expect(mocked.clearSamples).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Delete the samples" }));
+
+    await waitFor(() => expect(notice()).not.toBeInTheDocument());
+    expect(strip()).not.toHaveTextContent("Tacos");
+    expect(strip()).toHaveTextContent("Laksa");
+  });
+
+  it("says so if clearing failed, and can be tried again", async () => {
+    const user = userEvent.setup();
+    noteSampleWeek(thisWeek);
+    mocked.getState.mockImplementation(sampled);
+    mocked.clearSamples.mockRejectedValue(new ApiError(503, "The database is unavailable."));
+    await renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "Start with an empty week" }));
+    await user.click(await screen.findByRole("button", { name: "Delete the samples" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The database is unavailable.");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(notice()).toBeInTheDocument();
+    expect(strip()).toHaveTextContent("Tacos");
   });
 });

@@ -163,32 +163,41 @@ export function usePlanner({
     onError: report,
   });
 
+  /** Take deleted meals out of the cache. The server unassigns them from
+   *  every day of every week, so do the same to every week in the cache
+   *  rather than refetching them. */
+  const dropMeals = (ids: readonly number[]) => {
+    const gone = new Set<number | null>(ids);
+    queryClient.setQueryData<Library>(queryKeys.library, (current) =>
+      current ? { ...current, meals: current.meals.filter((m) => !gone.has(m.id)) } : current,
+    );
+    queryClient.setQueriesData<WeekPlan>({ queryKey: queryKeys.plans }, (p) =>
+      p
+        ? {
+            ...p,
+            days: p.days.map((d) =>
+              gone.has(d.meal_id) ? { ...d, meal_id: null, servings: null } : d,
+            ),
+          }
+        : p,
+    );
+    forgetGroceries();
+  };
+
   const mealDeletion = useMutation({
     mutationFn: async (id: number) => {
       await api.deleteMeal(id);
-      return id;
+      return [id];
     },
     onMutate: clearError,
-    onSuccess: (id) => {
-      queryClient.setQueryData<Library>(queryKeys.library, (current) =>
-        current
-          ? { ...current, meals: current.meals.filter((m) => m.id !== id) }
-          : current,
-      );
-      // The server unassigns the meal from every day of every week, so do
-      // the same to every week in the cache rather than refetching them.
-      queryClient.setQueriesData<WeekPlan>({ queryKey: queryKeys.plans }, (p) =>
-        p
-          ? {
-              ...p,
-              days: p.days.map((d) =>
-                d.meal_id === id ? { ...d, meal_id: null, servings: null } : d,
-              ),
-            }
-          : p,
-      );
-      forgetGroceries();
-    },
+    onSuccess: dropMeals,
+    onError: report,
+  });
+
+  const samplesClearing = useMutation({
+    mutationFn: () => api.clearSamples(),
+    onMutate: clearError,
+    onSuccess: dropMeals,
     onError: report,
   });
 
@@ -306,6 +315,9 @@ export function usePlanner({
       run(mealChange.mutateAsync(() => api.updateMeal(id, name, servings))),
 
     deleteMeal: (id: number) => run(mealDeletion.mutateAsync(id)),
+
+    /** Delete the sample meals. Resolves true once they are gone. */
+    clearSamples: () => runFor(samplesClearing.mutateAsync()).then((ids) => ids !== null),
 
     addIngredient: (mealId: number, name: string, qty: number, unit: string) =>
       run(mealChange.mutateAsync(() => api.addIngredient(mealId, name, qty, unit))),

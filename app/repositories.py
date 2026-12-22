@@ -21,7 +21,7 @@ of silently starting one that nobody commits.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import date, datetime
 from itertools import count
 from typing import Any, cast
@@ -197,6 +197,74 @@ class MealRepository(_Repository):
             self._attach_ingredient(persisted_id(meal), item.name, item.qty, item.unit)
         return meal
 
+    def add_from_templates(self, templates: Sequence[MealTemplate]) -> list[Meal]:
+        """Create several template meals at once, in a handful of statements
+        however many there are.
+
+        For a new guest's samples (app/samples.py): one at a time costs a few
+        statements per ingredient, each a round trip in deployment, while
+        someone waits for their first page. Raises DuplicateNameError if any
+        name is taken.
+        """
+        taken = self._session.exec(
+            select(Meal.name).where(
+                Meal.user_id == self._user_id,
+                func.lower(Meal.name).in_([t.name.lower() for t in templates]),
+            )
+        ).first()
+        if taken is not None:
+            raise DuplicateNameError(f"A meal named '{taken}' already exists.")
+        meals = [
+            Meal(user_id=self._user_id, name=t.name, servings=t.servings)
+            for t in templates
+        ]
+        self._session.add_all(meals)
+        self._session.flush()
+
+        # As `_get_or_create_ingredient`, for every name together.
+        names = {
+            item.name.lower(): item.name for t in templates for item in t.ingredients
+        }
+        self._session.execute(
+            _dialect_insert(self._session, Ingredient)
+            .values(
+                [
+                    {
+                        "user_id": self._user_id,
+                        "name": name,
+                        "catalog_item_id": CatalogRepository.item_matching(name),
+                    }
+                    for name in names.values()
+                ]
+            )
+            .on_conflict_do_nothing(
+                index_elements=[col(Ingredient.user_id), func.lower(Ingredient.name)]
+            )
+        )
+        ids = {
+            ingredient.name.lower(): persisted_id(ingredient)
+            for ingredient in self._session.exec(
+                select(Ingredient).where(
+                    Ingredient.user_id == self._user_id,
+                    func.lower(Ingredient.name).in_(names),
+                )
+            )
+        }
+        self._session.execute(
+            insert(MealIngredient),
+            [
+                {
+                    "meal_id": persisted_id(meal),
+                    "ingredient_id": ids[item.name.lower()],
+                    "qty": item.qty,
+                    "unit": canonical_unit(item.unit),
+                }
+                for meal, template in zip(meals, templates, strict=True)
+                for item in template.ingredients
+            ],
+        )
+        return meals
+
     def duplicate(self, meal_id: int) -> Meal:
         """A copy of one of this user's meals, to make a variation of it: the
         same servings and ingredient lines, under the first free name of
@@ -242,17 +310,22 @@ class MealRepository(_Repository):
         writer.)
         """
         self._get_or_raise(meal_id)
+        self.delete_many([meal_id])
+
+    def delete_many(self, meal_ids: Sequence[int]) -> None:
+        """Delete several meals at once, as `delete` does one. An id that is
+        not this user's is left alone."""
         self._session.execute(
             update(WeeklyPlan)
             .where(
                 col(WeeklyPlan.user_id) == self._user_id,
-                col(WeeklyPlan.meal_id) == meal_id,
+                col(WeeklyPlan.meal_id).in_(meal_ids),
             )
             .values(meal_id=None, servings=None)
         )
         self._session.execute(
             delete(Meal).where(
-                col(Meal.id) == meal_id, col(Meal.user_id) == self._user_id
+                col(Meal.id).in_(meal_ids), col(Meal.user_id) == self._user_id
             )
         )
 

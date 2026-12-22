@@ -1,5 +1,5 @@
 import { ArrowRight, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import type { Day, Meal } from "@/api/types";
 import { AppLink } from "@/components/AppLink";
@@ -18,6 +18,7 @@ const MAX_SUGGESTIONS = 4;
  * there: choose a meal, saved as soon as it is chosen.
  */
 export function TonightCard({
+  ref,
   day,
   isToday,
   dateLabel,
@@ -29,6 +30,7 @@ export function TonightCard({
   onPick,
   onCreate,
 }: {
+  ref?: Ref<HTMLElement>;
   day: Day;
   /** Tonight, or the day this week starts on when the week is not this one. */
   isToday: boolean;
@@ -68,6 +70,7 @@ export function TonightCard({
 
   return (
     <section
+      ref={ref}
       aria-labelledby="tonight"
       className={cn(
         "flex flex-col rounded-2xl border border-t-4 bg-card p-5 sm:p-6",
