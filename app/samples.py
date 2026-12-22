@@ -17,7 +17,8 @@ from datetime import date, timedelta
 
 from sqlmodel import Session
 
-from app.models import DayOfWeek, persisted_id
+from app.models import DayOfWeek, Ingredient, Meal, MealIngredient, persisted_id
+from app.parsing import canonical_unit
 from app.repositories import MealRepository, WeeklyPlanRepository
 from app.templates import MEAL_TEMPLATES
 
@@ -64,3 +65,32 @@ def add_samples(session: Session, user_id: int, today: date) -> None:
             for day, (name, servings) in sample_week(today).items()
         },
     )
+
+
+def clear_samples(meals: MealRepository) -> list[int]:
+    """Delete the sample meals nobody has changed, and return their ids.
+
+    Any day they were planned on is cleared, as when deleting a meal by hand.
+    A sample whose name, servings or ingredients were changed is that
+    person's own work now, and stays, on its days too. Told apart by
+    comparing with the templates, so nothing has to record which meals were
+    samples.
+    """
+    untouched = [
+        persisted_id(meal)
+        for meal, lines in meals.list_all_with_ingredients()
+        if meal.name in SAMPLE_MEALS and _is_as_given(meal, lines)
+    ]
+    if untouched:
+        meals.delete_many(untouched)
+    return untouched
+
+
+def _is_as_given(meal: Meal, lines: list[tuple[MealIngredient, Ingredient]]) -> bool:
+    template = _TEMPLATES[meal.name]
+    return meal.servings == template.servings and {
+        (ingredient.name.lower(), link.qty, link.unit) for link, ingredient in lines
+    } == {
+        (item.name.lower(), item.qty, canonical_unit(item.unit))
+        for item in template.ingredients
+    }

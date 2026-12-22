@@ -94,3 +94,105 @@ def test_samples_keep_signing_up_meaningful(sampled):
     signup = {"email": "cook@example.com", "password": "lettuce harbour spoon"}
     assert sampled.post("/api/auth/signup", json=signup).status_code == 200
     assert len(sampled.get("/api/meals").json()) == len(SAMPLE_MEALS)
+
+
+# --- Starting with an empty week ----------------------------------------------
+
+
+def _meals(client) -> dict[str, dict]:
+    return {m["name"]: m for m in client.get("/api/meals").json()}
+
+
+def _planned(client) -> dict[str, int]:
+    days = client.get("/api/plan/2026-08-03").json()["days"]
+    return {d["day"]: d["meal_id"] for d in days if d["meal_id"] is not None}
+
+
+def test_clearing_removes_every_sample_and_empties_the_week(sampled):
+    ids = {m["id"] for m in _meals(sampled).values()}
+
+    response = sampled.delete("/api/samples")
+
+    assert response.status_code == 200
+    assert set(response.json()["meal_ids"]) == ids
+    assert _meals(sampled) == {}
+    assert _planned(sampled) == {}
+    assert sampled.get("/api/grocery-list/2026-08-03").json() == []
+
+
+def test_clearing_keeps_meals_the_guest_added(sampled):
+    mine = sampled.post("/api/meals", json={"name": "Laksa", "servings": 2}).json()
+    day = {"day": "Friday", "meal_id": mine["id"], "servings": 2}
+    sampled.put("/api/plan/2026-08-03", json={"days": [day]})
+    # From the same templates, but never one of the samples.
+    sampled.post("/api/meals/from-template/Pad Thai")
+
+    sampled.delete("/api/samples")
+
+    assert set(_meals(sampled)) == {"Laksa", "Pad Thai"}
+    assert _planned(sampled) == {"Friday": mine["id"]}
+
+
+def _rename(client, meal):
+    body = {"name": "My Tacos", "servings": 4}
+    return client.patch(f"/api/meals/{meal['id']}", json=body)
+
+
+def _serve_six(client, meal):
+    body = {"name": "Tacos", "servings": 6}
+    return client.patch(f"/api/meals/{meal['id']}", json=body)
+
+
+def _add_ingredient(client, meal):
+    body = {"name": "Coriander", "qty": 1, "unit": "bunch"}
+    return client.post(f"/api/meals/{meal['id']}/ingredients", json=body)
+
+
+def _change_an_amount(client, meal):
+    line = meal["ingredients"][0]
+    return client.patch(
+        f"/api/meals/{meal['id']}/ingredients/{line['ingredient_id']}",
+        json={"qty": line["qty"] + 1, "unit": line["unit"]},
+    )
+
+
+def _remove_ingredient(client, meal):
+    line = meal["ingredients"][0]
+    return client.delete(f"/api/meals/{meal['id']}/ingredients/{line['ingredient_id']}")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [_rename, _serve_six, _add_ingredient, _change_an_amount, _remove_ingredient],
+)
+def test_clearing_keeps_a_sample_the_guest_changed_and_its_day(sampled, change):
+    tacos = _meals(sampled)["Tacos"]
+    assert change(sampled, tacos).status_code == 200
+
+    sampled.delete("/api/samples")
+
+    assert [m["id"] for m in _meals(sampled).values()] == [tacos["id"]]
+    assert _planned(sampled) == {"Saturday": tacos["id"]}
+
+
+def test_clearing_twice_is_harmless(sampled):
+    sampled.delete("/api/samples")
+
+    again = sampled.delete("/api/samples")
+
+    assert again.status_code == 200
+    assert again.json() == {"meal_ids": []}
+
+
+def test_clearing_touches_nobody_elses_samples(sampled):
+    with api_client(as_guest=False) as other:
+        other.post("/api/auth/guest", json={"sample_week": WEDNESDAY})
+
+        sampled.delete("/api/samples")
+
+        assert set(_meals(other)) == set(SAMPLE_MEALS)
+        assert len(_planned(other)) == 5
+
+
+def test_clearing_needs_a_session(anonymous):
+    assert anonymous.delete("/api/samples").status_code == 401

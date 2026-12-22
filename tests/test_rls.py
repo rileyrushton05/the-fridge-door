@@ -694,6 +694,9 @@ def test_a_guests_sample_meals_are_written_under_row_security(
         started = client.post("/api/auth/guest", json={"sample_week": "2026-08-05"})
         assert started.status_code == 201, started.text
         assert len(client.get("/api/meals").json()) == 7
+        # And they can be cleared under the same policies.
+        assert len(client.delete("/api/samples").json()["meal_ids"]) == 7
+        assert client.get("/api/meals").json() == []
 
 
 def test_deleting_an_account_as_the_runtime_role_takes_everything_and_only_it(

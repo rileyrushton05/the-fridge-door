@@ -788,6 +788,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Samples
+         * @description Delete the sample meals and take them off the plan, all or nothing.
+         *
+         *     Meals the caller added, and samples they have changed, are kept. Safe to
+         *     repeat: with no samples left it deletes nothing.
+         */
+        delete: operations["delete_samples_api_samples_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitoring/envelope": {
         parameters: {
             query?: never;
@@ -1308,6 +1331,14 @@ export interface components {
         RecoveryCode: {
             /** Recovery Code */
             recovery_code: string;
+        };
+        /**
+         * SamplesCleared
+         * @description The sample meals just deleted. Any day they were planned on is empty.
+         */
+        SamplesCleared: {
+            /** Meal Ids */
+            meal_ids: number[];
         };
         /**
          * SessionsEnded
@@ -3013,6 +3044,35 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem Details (RFC 9457) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_samples_api_samples_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SamplesCleared"];
                 };
             };
             /** @description Problem Details (RFC 9457) */

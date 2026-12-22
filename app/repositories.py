@@ -310,17 +310,22 @@ class MealRepository(_Repository):
         writer.)
         """
         self._get_or_raise(meal_id)
+        self.delete_many([meal_id])
+
+    def delete_many(self, meal_ids: Sequence[int]) -> None:
+        """Delete several meals at once, as `delete` does one. An id that is
+        not this user's is left alone."""
         self._session.execute(
             update(WeeklyPlan)
             .where(
                 col(WeeklyPlan.user_id) == self._user_id,
-                col(WeeklyPlan.meal_id) == meal_id,
+                col(WeeklyPlan.meal_id).in_(meal_ids),
             )
             .values(meal_id=None, servings=None)
         )
         self._session.execute(
             delete(Meal).where(
-                col(Meal.id) == meal_id, col(Meal.user_id) == self._user_id
+                col(Meal.id).in_(meal_ids), col(Meal.user_id) == self._user_id
             )
         )
 

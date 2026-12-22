@@ -378,6 +378,12 @@ class GuestStart(RequestSchema):
     sample_week: date | None = None
 
 
+class SamplesCleared(ResponseSchema):
+    """The sample meals just deleted. Any day they were planned on is empty."""
+
+    meal_ids: list[int]
+
+
 class AccountDeletion(RequestSchema):
     """Confirmation for deleting an account. An account with a login sends
     its password; a guest, who has none, sends nothing."""
