@@ -54,6 +54,11 @@ planned.
   codes instead of email, a strict Content-Security-Policy checked in every
   browser test, and error reports that never say who.
   ([security](docs/security.md))
+- **Accessibility checked on every pull request.** axe-core runs the WCAG
+  2.2 AA rules over the pages and the dialogs, menus and forms they open, at
+  desktop and phone widths, in both themes. Keyboard tests cover what it
+  cannot see: that focus lands somewhere sensible after each action.
+  ([tests](#tests))
 - **Decisions written down.** Each one that shaped the app has a short
   record of what forced it, what was turned down and what it costs.
   ([decision records](docs/adr/README.md))
@@ -330,14 +335,14 @@ the-fridge-door/
 │   ├── headers.py          #   Security headers on API responses
 │   ├── observability.py    #   Request ids and structured logs
 │   ├── monitoring.py       #   Error reports to Sentry, scrubbed
-│   └── routers/            #   auth, account, meals, plans, groceries, state, health, monitoring
+│   └── routers/            #   auth, account, meals, plans, groceries, samples, state, health, monitoring
 ├── api/index.py            # Vercel serverless entry point
 ├── web/                    # React + TypeScript + Tailwind
 │   ├── src/
 │   │   ├── api/            #   Typed client; schema.ts is generated from the API
 │   │   ├── components/     #   Pages and parts; ui/ holds the shadcn primitives
 │   │   ├── hooks/          #   Server state (TanStack Query), theme
-│   │   └── lib/            #   Dates, the URL as state, quantities, monitoring
+│   │   └── lib/            #   Dates, the URL as state, quantities, focus, monitoring
 │   ├── e2e/                #   Playwright specs
 │   └── screenshots/        #   The images in this README (npm run screenshots)
 ├── migrations/             # Alembic revision history
@@ -397,6 +402,12 @@ rather than accidentally SQLite-shaped: it caught a handler returning 500
 instead of 404, because SQLite does not enforce foreign keys by default and
 Postgres does.
 
+Among the Playwright flows, 14 check accessibility with axe-core
+(`web/e2e/accessibility.spec.ts`) and 6 check keyboard use
+(`web/e2e/keyboard.spec.ts`). Writing them found real problems, such as
+delete buttons with too little contrast and focus lost after removing an
+item.
+
 The frontend's types are generated, not hand-written. The OpenAPI document is
 exported to [`docs/openapi.json`](docs/openapi.json) and the TypeScript in
 `web/src/api/schema.ts` is generated from it with `openapi-typescript`. A test
@@ -412,7 +423,14 @@ cd web && npm run generate:api
 
 - **No prices yet.** The plan is to compare Coles and Woolworths, but both
   stores' terms restrict automated collection, so how prices are sourced is
-  an open decision rather than a scraper waiting to be written.
+  an open decision rather than a scraper waiting to be written. Entering
+  them by hand is ruled out.
+- **One meal a day.** The plan holds dinner. Breakfast and lunch are next:
+  optional, so a day never looks unfinished without them, with a way to
+  repeat a meal across the week and plan leftovers.
+- **Accessibility is not finished.** Automated rules find only part of it,
+  and the app has not yet been through a full screen-reader pass. The browser
+  tests run in Chromium only.
 - **One person per account.** Households sharing a plan would need
   memberships and roles on top of the current ownership model.
 - **Edits need a connection.** The last visit stays readable offline, but
