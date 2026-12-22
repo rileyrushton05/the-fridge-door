@@ -364,6 +364,9 @@ export function usePlanner({
     // so the checkbox never flicks back while the list catches up, and a
     // tick in the shop never waits for the network.
     setGroceryCheck: (weekStart: string, key: string, state: CheckState | null) => {
+      // A refresh already on its way was read before this tick, and would
+      // undo it on screen until the next. This tick asks for its own.
+      void queryClient.cancelQueries({ queryKey: queryKeys.grocery(weekStart) });
       queryClient.setQueryData<GroceryList>(queryKeys.grocery(weekStart), (list) =>
         list
           ? {

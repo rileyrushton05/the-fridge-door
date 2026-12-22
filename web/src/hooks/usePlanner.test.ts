@@ -305,6 +305,39 @@ describe("the grocery list", () => {
     expect(mocked.setGroceryCheck).toHaveBeenCalledWith("2026-08-24", "pasta|g", "basket");
   });
 
+  it("keeps a tick made while the list is being refreshed after an earlier one", async () => {
+    const [pasta] = thisWeek.lines;
+    const list = (pastaState: "basket" | null): GroceryList => ({
+      ...thisWeek,
+      lines: [
+        { ...pasta, state: pastaState },
+        { ...pasta, key: "rice|g", name: "Rice", state: null },
+      ],
+    });
+    let answerRefresh!: (list: GroceryList) => void;
+    mocked.getGroceries
+      .mockResolvedValueOnce(list(null))
+      .mockImplementationOnce(() => new Promise((resolve) => (answerRefresh = resolve)));
+    mocked.setGroceryCheck.mockResolvedValueOnce(undefined);
+    const { result } = await renderPlanner({ loadGroceries: true });
+    await waitFor(() => expect(result.current.grocery).toEqual(list(null)));
+
+    await act(() => result.current.setGroceryCheck("2026-08-24", "pasta|g", "basket"));
+    await waitFor(() => expect(mocked.getGroceries).toHaveBeenCalledTimes(2));
+
+    // Rice is ticked, and its save is still going, when the refresh lands
+    // with the list as it was before.
+    mocked.setGroceryCheck.mockReturnValueOnce(new Promise(() => {}));
+    act(() => void result.current.setGroceryCheck("2026-08-24", "rice|g", "basket"));
+    await act(async () => {
+      answerRefresh(list("basket"));
+      // Long enough for the answer to reach the screen, were it let to.
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(result.current.grocery?.lines.map((line) => line.state)).toEqual(["basket", "basket"]);
+  });
+
   it("puts a tick right, and says so, when it could not be saved", async () => {
     mocked.setGroceryCheck.mockRejectedValue(new ApiError(503, "Couldn't save that tick."));
     const { result } = await renderPlanner({ loadGroceries: true });
