@@ -21,7 +21,7 @@ const bob: Account = { email: "bob@example.com", is_guest: false, has_recovery_c
 const lastWeek = makeState({
   week_start: WEEK,
   meals: [makeMeal({ id: 1, name: "Spaghetti" })],
-  plan: [{ day: "Monday", meal_id: 1, servings: 4 }],
+  plan: [{ day: "Monday", slot: "dinner", meal_id: 1, servings: 4 }],
 });
 
 const saved = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");

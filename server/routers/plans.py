@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.models import DayOfWeek, MealSlot, persisted_id
+from app.models import DayOfWeek, persisted_id
 from app.planner import weekly_shopping
 from app.suggest import day_date, suggest_for_empty_days
 from server import serializers
@@ -33,7 +33,8 @@ def monday_of(day: date) -> date:
 
 @router.get("/plan/{week}", response_model=WeekPlanRead)
 def get_plan(week: date, services: ServicesDep) -> WeekPlanRead:
-    """The meals assigned to each day of the week containing `week`."""
+    """The meals assigned to each day of the week containing `week`, every
+    slot included."""
     week_start = monday_of(week)
     return WeekPlanRead(
         week_start=week_start,
@@ -46,14 +47,12 @@ def get_plan(week: date, services: ServicesDep) -> WeekPlanRead:
 
 @router.put("/plan/{week}", response_model=WeekPlanRead)
 def set_plan(week: date, payload: WeekPlanWrite, services: ServicesDep) -> WeekPlanRead:
-    """Assign several days at once, in a single transaction."""
+    """Assign several meals at once, in a single transaction. Those not
+    named are left as they are: saving dinners never clears a lunch."""
     week_start = monday_of(week)
     services.plans.set_week(
         week_start,
-        {
-            (day.day, MealSlot.DINNER): (day.meal_id, day.servings)
-            for day in payload.days
-        },
+        {(day.day, day.slot): (day.meal_id, day.servings) for day in payload.days},
     )
     return get_plan(week_start, services)
 

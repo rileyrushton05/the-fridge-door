@@ -197,7 +197,7 @@ export interface paths {
         /**
          * Export Account
          * @description Everything that is yours, as a JSON file to download: the account,
-         *     every meal with its ingredients, every planned day, and the grocery
+         *     every meal with its ingredients, every planned meal, and the grocery
          *     list's usuals, extras, ticks and aisle order.
          */
         get: operations["export_account_api_account_export_get"];
@@ -506,12 +506,14 @@ export interface paths {
         };
         /**
          * Get Plan
-         * @description The meals assigned to each day of the week containing `week`.
+         * @description The meals assigned to each day of the week containing `week`, every
+         *     slot included.
          */
         get: operations["get_plan_api_plan__week__get"];
         /**
          * Set Plan
-         * @description Assign several days at once, in a single transaction.
+         * @description Assign several meals at once, in a single transaction. Those not
+         *     named are left as they are: saving dinners never clears a lunch.
          */
         put: operations["set_plan_api_plan__week__put"];
         post?: never;
@@ -950,10 +952,12 @@ export interface components {
         };
         /**
          * DayAssignment
-         * @description A day as the API returns it: every field present.
+         * @description A meal of a day as the API returns it: every field present.
          */
         DayAssignment: {
             day: components["schemas"]["DayOfWeek"];
+            /** @default dinner */
+            slot: components["schemas"]["MealSlot"];
             /** Meal Id */
             meal_id: number | null;
             /** Servings */
@@ -961,11 +965,13 @@ export interface components {
         };
         /**
          * DayAssignmentWrite
-         * @description A day as a client sends it: strict about unknown fields, lenient about
-         *     omitted ones, which default to a cleared day.
+         * @description A meal of a day as a client sends it: strict about unknown fields,
+         *     lenient about omitted ones, which default to a cleared dinner.
          */
         DayAssignmentWrite: {
             day: components["schemas"]["DayOfWeek"];
+            /** @default dinner */
+            slot: components["schemas"]["MealSlot"];
             /** Meal Id */
             meal_id?: number | null;
             /** Servings */
@@ -995,6 +1001,7 @@ export interface components {
              */
             week_start: string;
             day: components["schemas"]["DayOfWeek"];
+            slot: components["schemas"]["MealSlot"];
             /** Meal */
             meal: string;
             /** Servings */
@@ -1249,6 +1256,12 @@ export interface components {
             /** Ingredients */
             ingredients: components["schemas"]["IngredientAmount"][];
         };
+        /**
+         * MealSlot
+         * @description Which meal of the day a plan is for, in the order they are eaten.
+         * @enum {string}
+         */
+        MealSlot: "breakfast" | "lunch" | "dinner";
         /** MealUpdate */
         MealUpdate: {
             /** Name */
@@ -3126,3 +3139,4 @@ export const categoryValues: ReadonlyArray<FlattenedDeepRequired<components>["sc
 export const checkStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CheckState"]> = ["basket", "have"];
 export const confidenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Confidence"]> = ["high", "medium", "low"];
 export const dayOfWeekValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DayOfWeek"]> = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export const mealSlotValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MealSlot"]> = ["breakfast", "lunch", "dinner"];

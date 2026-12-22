@@ -11,7 +11,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.models import MAX_MEAL_NAME_LENGTH, Category, CheckState, DayOfWeek
+from app.models import MAX_MEAL_NAME_LENGTH, Category, CheckState, DayOfWeek, MealSlot
 from app.parsing import Confidence
 
 
@@ -185,22 +185,24 @@ class IngredientSuggestion(ResponseSchema):
 
 
 class _DayFields(BaseModel):
-    """One day of a week. A null meal_id clears the day."""
+    """One meal of one day of a week. A null meal_id clears it."""
 
     #: The enum, so an unknown day is a 422 rather than a stored row that
     #: no client knows how to render.
     day: DayOfWeek
+    #: Dinner when left out, as it is by pages loaded before slots existed.
+    slot: MealSlot = MealSlot.DINNER
     meal_id: int | None = None
     servings: int | None = Field(default=None, ge=1)
 
 
 class DayAssignment(_DayFields, ResponseSchema):
-    """A day as the API returns it: every field present."""
+    """A meal of a day as the API returns it: every field present."""
 
 
 class DayAssignmentWrite(_DayFields, RequestSchema):
-    """A day as a client sends it: strict about unknown fields, lenient about
-    omitted ones, which default to a cleared day."""
+    """A meal of a day as a client sends it: strict about unknown fields,
+    lenient about omitted ones, which default to a cleared dinner."""
 
 
 class WeekPlanWrite(RequestSchema):
@@ -406,6 +408,8 @@ class ExportedMeal(ResponseSchema):
 class ExportedDay(ResponseSchema):
     week_start: date
     day: DayOfWeek
+    #: Added in place, as `groceries` was: older readers ignore it.
+    slot: MealSlot
     meal: str
     #: None when the day uses the recipe's own servings.
     servings: int | None

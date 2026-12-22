@@ -496,6 +496,31 @@ def test_set_and_read_back_a_week(client):
     assert by_day["Tuesday"]["meal_id"] is None
 
 
+def test_a_day_has_a_slot_for_each_meal(client):
+    meal = _create_meal(client)
+    url = f"/api/plan/{MONDAY.isoformat()}"
+    lunch = {"day": "Monday", "slot": "lunch", "meal_id": meal["id"], "servings": 1}
+    client.put(url, json={"days": [lunch]})
+
+    # As a page loaded before slots existed saves: no slot named, so dinner,
+    # and the lunch it knows nothing about survives.
+    body = client.put(url, json={"days": [{"day": "Monday", "meal_id": None}]}).json()
+
+    assert sorted(body["days"], key=lambda d: d["slot"]) == [
+        {"day": "Monday", "slot": "dinner", "meal_id": None, "servings": None},
+        lunch,
+    ]
+
+
+def test_an_unknown_slot_is_refused(client):
+    response = client.put(
+        f"/api/plan/{MONDAY.isoformat()}",
+        json={"days": [{"day": "Monday", "slot": "brunch"}]},
+    )
+
+    assert response.status_code == 422
+
+
 def test_copy_previous_week(client):
     meal = _create_meal(client)
     previous = MONDAY - timedelta(days=7)

@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 const plan = (mealId: number | null) => [
-  { day: "Monday" as const, meal_id: mealId, servings: mealId ? 4 : null },
+  { day: "Monday" as const, slot: "dinner" as const, meal_id: mealId, servings: mealId ? 4 : null },
 ];
 
 beforeEach(() => {
@@ -191,6 +191,22 @@ describe("weeks already visited", () => {
     expect(result.current.state?.plan[0].meal_id).toBeNull();
     act(() => result.current.setWeek("2026-08-24"));
     await waitFor(() => expect(result.current.state?.plan[0].meal_id).toBe(1));
+  });
+
+  it("shows dinners only, never a day's lunch in its place", async () => {
+    // A page open since before the app offered lunches must not take one for
+    // the dinner: it would show it there, and save it over the real one.
+    mocked.getState.mockResolvedValue(
+      makeState({
+        week_start: "2026-08-24",
+        meals: [makeMeal({ id: 1, name: "Spaghetti" }), makeMeal({ id: 2, name: "Soup" })],
+        plan: [...plan(1), { day: "Monday", slot: "lunch", meal_id: 2, servings: 1 }],
+      }),
+    );
+
+    const { result } = await renderPlanner();
+
+    expect(result.current.state?.plan).toEqual(plan(1));
   });
 
   it("unassigns a deleted meal from every cached week without refetching", async () => {

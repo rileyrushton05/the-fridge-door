@@ -9,6 +9,7 @@ from app.models import (
     Ingredient,
     Meal,
     MealIngredient,
+    MealSlot,
     WeeklyPlan,
     persisted_id,
 )
@@ -50,6 +51,7 @@ def meal_read(
 def day_assignment(plan: WeeklyPlan) -> DayAssignment:
     return DayAssignment(
         day=DayOfWeek(plan.day_of_week),
+        slot=MealSlot(plan.slot),
         meal_id=plan.meal_id,
         servings=plan.servings,
     )

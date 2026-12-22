@@ -73,7 +73,7 @@ function lastSaved(onSave: ReturnType<typeof vi.fn>): Record<string, DayAssignme
 
 describe("tonight", () => {
   it("shows tonight's meal and what it takes, scaled to the number cooked for", () => {
-    renderHome({ plan: [{ day: "Wednesday", meal_id: 1, servings: 2 }] });
+    renderHome({ plan: [{ day: "Wednesday", slot: "dinner", meal_id: 1, servings: 2 }] });
 
     const card = tonight();
     expect(card).toHaveAccessibleName(/Wed/);
@@ -101,6 +101,7 @@ describe("tonight", () => {
     // At the recipe's own servings, on today's day of the week.
     expect(lastSaved(props.onSave).Wednesday).toEqual({
       day: "Wednesday",
+      slot: "dinner",
       meal_id: 1,
       servings: 4,
     });
@@ -110,7 +111,7 @@ describe("tonight", () => {
 
   it("offers meals to plan in one click, those not had this week first", async () => {
     const user = userEvent.setup();
-    const { props } = renderHome({ plan: [{ day: "Monday", meal_id: 1, servings: 4 }] });
+    const { props } = renderHome({ plan: [{ day: "Monday", slot: "dinner", meal_id: 1, servings: 4 }] });
 
     const offers = within(tonight()).getAllByRole("button", { name: /^Plan .* for tonight$/ });
     expect(offers[0]).toHaveAccessibleName("Plan Curry for tonight");
@@ -120,6 +121,7 @@ describe("tonight", () => {
     await user.click(offers[0]);
     expect(lastSaved(props.onSave).Wednesday).toEqual({
       day: "Wednesday",
+      slot: "dinner",
       meal_id: 2,
       servings: 6,
     });
@@ -144,7 +146,7 @@ describe("tonight", () => {
   });
 
   it("points a meal with no ingredients to where they are added", () => {
-    renderHome({ plan: [{ day: "Wednesday", meal_id: 2, servings: 6 }] });
+    renderHome({ plan: [{ day: "Wednesday", slot: "dinner", meal_id: 2, servings: 6 }] });
 
     expect(within(tonight()).getByRole("link", { name: "Add its ingredients" })).toHaveAttribute(
       "href",
@@ -153,7 +155,7 @@ describe("tonight", () => {
   });
 
   it("shows tomorrow too, or leads to planning it", () => {
-    const { unmount } = renderHome({ plan: [{ day: "Thursday", meal_id: 2, servings: 6 }] });
+    const { unmount } = renderHome({ plan: [{ day: "Thursday", slot: "dinner", meal_id: 2, servings: 6 }] });
     expect(tonight()).toHaveTextContent(/Tomorrow.*Curry/);
     unmount();
 
@@ -183,8 +185,8 @@ describe("the numbers", () => {
   it("counts the nights planned, and leads to the first one left", () => {
     renderHome({
       plan: [
-        { day: "Monday", meal_id: 1, servings: 4 },
-        { day: "Tuesday", meal_id: 2, servings: 6 },
+        { day: "Monday", slot: "dinner", meal_id: 1, servings: 4 },
+        { day: "Tuesday", slot: "dinner", meal_id: 2, servings: 6 },
       ],
     });
 
@@ -197,7 +199,7 @@ describe("the numbers", () => {
   it("says when every night is planned", () => {
     renderHome({
       plan: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
-        (day) => ({ day: day as DayAssignment["day"], meal_id: 1, servings: 4 }),
+        (day) => ({ day: day as DayAssignment["day"], slot: "dinner", meal_id: 1, servings: 4 }),
       ),
     });
 
@@ -208,8 +210,8 @@ describe("the numbers", () => {
   it("adds up the servings, a day without its own taking the recipe's", () => {
     renderHome({
       plan: [
-        { day: "Monday", meal_id: 1, servings: null },
-        { day: "Tuesday", meal_id: 1, servings: 2 },
+        { day: "Monday", slot: "dinner", meal_id: 1, servings: null },
+        { day: "Tuesday", slot: "dinner", meal_id: 1, servings: 2 },
       ],
     });
 
@@ -225,7 +227,7 @@ describe("the numbers", () => {
     unmount();
 
     renderHome({
-      plan: [{ day: "Monday", meal_id: 1, servings: 4 }],
+      plan: [{ day: "Monday", slot: "dinner", meal_id: 1, servings: 4 }],
       groceries: [
         { ...groceryLine, key: "beef mince|g", name: "Beef mince", display: "500 g" },
         { ...groceryLine, key: "tortillas|", name: "Tortillas", display: "8" },
@@ -249,7 +251,7 @@ describe("the numbers", () => {
 
 describe("the week strip", () => {
   it("shows each day, and leads to that day's search on the plan", () => {
-    renderHome({ plan: [{ day: "Monday", meal_id: 1, servings: 4 }] });
+    renderHome({ plan: [{ day: "Monday", slot: "dinner", meal_id: 1, servings: 4 }] });
 
     const days = within(strip()).getAllByRole("link", { name: /day/ });
     expect(days).toHaveLength(7);

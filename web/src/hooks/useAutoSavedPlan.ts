@@ -91,8 +91,8 @@ export function useAutoSavedPlan({
     void flush();
   };
 
-  const setDay = (day: Day, assignment: Omit<DayAssignment, "day">, label: string) =>
-    apply({ ...draft, [day]: { day, ...assignment } }, label);
+  const setDay = (day: Day, assignment: Omit<DayAssignment, "day" | "slot">, label: string) =>
+    apply({ ...draft, [day]: { day, slot: "dinner", ...assignment } }, label);
 
   return {
     draft,
@@ -118,7 +118,7 @@ export function useAutoSavedPlan({
       if (picks.length === 0) return;
       const next = { ...draft };
       for (const { day, meal } of picks) {
-        next[day] = { day, meal_id: meal.id, servings: meal.servings };
+        next[day] = { day, slot: "dinner", meal_id: meal.id, servings: meal.servings };
       }
       apply(next, label);
     },
@@ -130,6 +130,9 @@ export function useAutoSavedPlan({
 export function toDraft(plan: readonly DayAssignment[]): Draft {
   const byDay = new Map(plan.map((p) => [p.day, p]));
   return Object.fromEntries(
-    DAYS.map((day) => [day, byDay.get(day) ?? { day, meal_id: null, servings: null }]),
+    DAYS.map((day) => [
+      day,
+      byDay.get(day) ?? { day, slot: "dinner", meal_id: null, servings: null },
+    ]),
   ) as Draft;
 }
