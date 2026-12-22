@@ -1,8 +1,11 @@
+import { useEffect, useRef } from "react";
+
 import type { AppState, Day, DayAssignment, GroceryLine, Meal, WeekPlan } from "@/api/types";
 import { DAYS } from "@/api/types";
 import { useAutoSavedPlan } from "@/hooks/useAutoSavedPlan";
 import { addDays, fromIso } from "@/lib/dates";
 
+import { type SampleActions, SampleNotice } from "./SampleNotice";
 import { TonightCard } from "./TonightCard";
 import { WeekStats } from "./WeekStats";
 import { WeekStrip } from "./WeekStrip";
@@ -15,6 +18,8 @@ interface Props {
   groceries: readonly GroceryLine[] | null;
   onSave: (weekStart: string, days: DayAssignment[]) => Promise<WeekPlan | null>;
   onCreateMeal: (name: string, servings: number) => Promise<Meal | null>;
+  /** Set while this is a new guest's sample week, not yet explained. */
+  sample?: SampleActions | null;
 }
 
 /**
@@ -24,7 +29,7 @@ interface Props {
  * In this week the focal day is today. In any other week, which is planned
  * ahead or looked back on rather than cooked from, it is the Monday.
  */
-export function ThisWeekPage({ state, today, groceries, onSave, onCreateMeal }: Props) {
+export function ThisWeekPage({ state, today, groceries, onSave, onCreateMeal, sample }: Props) {
   const plan = useAutoSavedPlan({ weekStart: state.week_start, plan: state.plan, save: onSave });
   const mealsById = new Map(state.meals.map((m) => [m.id, m]));
   const mealOn = (day: Day) => {
@@ -43,10 +48,38 @@ export function ThisWeekPage({ state, today, groceries, onSave, onCreateMeal }: 
   const plannedIds = new Set([...planned].map((d) => plan.draft[d].meal_id as number));
   const servings = [...planned].reduce((total, d) => total + servingsOn(d), 0);
 
+  // The notice takes the button that was pressed with it, so the keyboard
+  // moves on to what comes next: choosing, or changing, tonight's meal. Only
+  // then: the notice also goes when the week changes, and that is no reason
+  // to move anyone's focus.
+  const tonight = useRef<HTMLElement>(null);
+  const closing = useRef(false);
+  useEffect(() => {
+    if (sample || !closing.current) return;
+    closing.current = false;
+    tonight.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, [sample]);
+
   return (
     <div className="space-y-8">
+      {sample && (
+        <SampleNotice
+          onDismiss={() => {
+            closing.current = true;
+            sample.onDismiss();
+          }}
+          onClear={async () => {
+            closing.current = true;
+            const cleared = await sample.onClear();
+            if (!cleared) closing.current = false;
+            return cleared;
+          }}
+        />
+      )}
+
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <TonightCard
+          ref={tonight}
           day={day}
           isToday={todayIndex !== -1}
           dateLabel={fromIso(dates[focus]).toLocaleDateString(undefined, {

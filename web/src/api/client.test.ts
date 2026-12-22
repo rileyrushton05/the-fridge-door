@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { toIso } from "../lib/dates";
+import { mondayOf, toIso } from "../lib/dates";
+import { SAMPLE_WEEK_STORAGE_KEY, forgetSampleWeek } from "../lib/sampleWeek";
 import { ApiError, UNREACHABLE, api, onGuestSessionStarted } from "./client";
 
 function mockFetch(response: Partial<Response> & { json?: () => unknown }) {
@@ -272,6 +273,23 @@ describe("guest sessions and signing in", () => {
 
     const body = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(body.sample_week).toBe(toIso(new Date()));
+  });
+
+  it("notes the sample week for a new guest, not for a session there already was", async () => {
+    forgetSampleWeek();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(notSignedIn).mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok()),
+    );
+    await api.getPlan("2026-08-03");
+    expect(localStorage.getItem(SAMPLE_WEEK_STORAGE_KEY)).toBeNull();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(notSignedIn).mockResolvedValueOnce(created).mockResolvedValueOnce(ok()),
+    );
+    await api.getPlan("2026-08-03");
+    expect(localStorage.getItem(SAMPLE_WEEK_STORAGE_KEY)).toBe(mondayOf(new Date()));
   });
 
   it("tells listeners a guest session started", async () => {

@@ -6,12 +6,14 @@
  * the local server, and in production Vercel serves both from one origin.
  */
 
-import { toIso } from "../lib/dates";
+import { mondayOf, toIso } from "../lib/dates";
+import { noteSampleWeek } from "../lib/sampleWeek";
 import { noteApiFailure } from "../lib/monitoring";
 import type {
   Account,
   AccountExport,
   RecoveryCode,
+  SamplesCleared,
   SessionsEnded,
   SignedUp,
   AppState,
@@ -83,13 +85,16 @@ export function onGuestSessionStarted(listener: () => void): () => void {
  * and the server answers that with the same account rather than another.
  */
 function startGuestSession(): Promise<void> {
+  const today = new Date();
   guestSession ??= send("/api/auth/guest", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sample_week: toIso(new Date()) }),
+    body: JSON.stringify({ sample_week: toIso(today) }),
   })
     .then(async (response) => {
       if (!response.ok) throw await toApiError(response);
+      // 200 is a session this browser already had, with no new samples.
+      if (response.status === 201) noteSampleWeek(mondayOf(today));
       for (const listener of guestSessionListeners) listener();
     })
     .finally(() => {
@@ -251,6 +256,11 @@ export const api = {
 
   deleteMeal: (id: number): Promise<void> =>
     request(`/api/meals/${id}`, { method: "DELETE" }),
+
+  /** Delete the sample meals a guest started with, but none they changed.
+   *  Resolves with the ids of the meals that went. */
+  clearSamples: (): Promise<number[]> =>
+    request<SamplesCleared>("/api/samples", { method: "DELETE" }).then((body) => body.meal_ids),
 
   addIngredient: (
     mealId: number,

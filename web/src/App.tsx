@@ -19,6 +19,7 @@ import { type Freshness, usePlanner } from "@/hooks/usePlanner";
 import { useTheme } from "@/hooks/useTheme";
 import { addDays, formatWeekRange, mondayOf, toIso, weekName } from "@/lib/dates";
 import { navigate, usePathname } from "@/lib/location";
+import { forgetSampleWeek, useSampleWeek } from "@/lib/sampleWeek";
 
 const APP_NAME = "The Fridge Door";
 
@@ -59,6 +60,8 @@ export default function App() {
   });
   const session = useAccount();
   const theme = useTheme();
+  // A new guest is told that their first week is a sample.
+  const inSampleWeek = useSampleWeek() === planner.week && session.account?.is_guest === true;
   // Home is named for the week it shows: "This week", "Next week"...
   const title = page.id === "home" ? weekName(planner.week) : page.title;
 
@@ -183,6 +186,18 @@ export default function App() {
                 groceries={planner.grocery?.lines ?? null}
                 onSave={planner.savePlan}
                 onCreateMeal={planner.addMeal}
+                sample={
+                  inSampleWeek
+                    ? {
+                        onDismiss: forgetSampleWeek,
+                        onClear: async () => {
+                          const cleared = await planner.clearSamples();
+                          if (cleared) forgetSampleWeek();
+                          return cleared;
+                        },
+                      }
+                    : null
+                }
               />
             )}
             {page.id === "account" && session.account && (

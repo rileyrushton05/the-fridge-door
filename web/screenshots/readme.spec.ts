@@ -47,6 +47,8 @@ async function planTheWeek(page: Page, week: string) {
   const loaded = page.waitForResponse((r) => r.url().includes("/api/state") && r.ok());
   await page.goto("/");
   await loaded;
+  // The week is about to be a real one, so it is not introduced as a sample.
+  await page.evaluate(() => localStorage.removeItem("fridge-door:sample-week"));
   await page.evaluate(
     async ({ week, plan, days }) => {
       const json = { "Content-Type": "application/json" };
