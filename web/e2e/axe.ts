@@ -41,6 +41,20 @@ async function settled(page: Page) {
   });
 }
 
+/** Whatever opens over the page. */
+const POPUP = "[role=dialog], [role=alertdialog], [role=menu]";
+
+/** Whether an element is behind something open. What shows of a button there
+ * depends on where the popup's edge falls, so its size means nothing until
+ * the popup closes. */
+function behindPopup(page: Page, selector: string) {
+  return page.evaluate(
+    ([target, popup]) =>
+      document.querySelector(popup) !== null && !document.querySelector(target)?.closest(popup),
+    [selector, POPUP] as const,
+  );
+}
+
 /**
  * Check what is on screen, in both themes. Every problem in a test is
  * reported, not only the first, each with the element and the reason.
@@ -67,11 +81,14 @@ export async function expectAccessible(page: Page, where: string) {
       axe.withRules("color-contrast");
     }
     const { violations } = await axe.analyze();
-    const problems = violations.flatMap(({ id, nodes }) =>
-      nodes.map(
-        (node) => `${id}: ${node.target.join(" ")}\n    ${node.failureSummary?.split("\n").slice(1).join(" ").trim()}`,
-      ),
-    );
+    const problems: string[] = [];
+    for (const { id, nodes } of violations) {
+      for (const node of nodes) {
+        const target = node.target.join(" ");
+        if (id === "target-size" && (await behindPopup(page, target))) continue;
+        problems.push(`${id}: ${target}\n    ${node.failureSummary?.split("\n").slice(1).join(" ").trim()}`);
+      }
+    }
     expect.soft(problems, `${where}, ${theme} theme`).toEqual([]);
   }
   await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), started);
