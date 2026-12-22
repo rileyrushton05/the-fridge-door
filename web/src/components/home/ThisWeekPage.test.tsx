@@ -72,6 +72,28 @@ function lastSaved(onSave: ReturnType<typeof vi.fn>): Record<string, DayAssignme
 }
 
 describe("tonight", () => {
+  it("adds the day's breakfast and lunch, and counts their servings", () => {
+    renderHome({
+      plan: [
+        { day: "Wednesday", slot: "dinner", meal_id: 1, servings: 2 },
+        { day: "Wednesday", slot: "lunch", meal_id: 2, servings: 1 },
+      ],
+    });
+
+    expect(tonight()).toHaveTextContent(/Lunch\s*C\s*Curry/);
+    expect(tonight()).not.toHaveTextContent("Breakfast");
+    expect(screen.getByText("Servings").closest("div")).toHaveTextContent("3");
+    // A lunch is not a night.
+    expect(stat(/^Nights planned/)).toHaveTextContent("1of 7");
+  });
+
+  it("does not offer a breakfast for tonight in one click", () => {
+    renderHome({ meal_times: [{ meal_id: 2, good_for: ["breakfast"] }] });
+
+    expect(screen.getByRole("button", { name: /^Plan Tacos/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Plan Curry/ })).toBeNull();
+  });
+
   it("shows tonight's meal and what it takes, scaled to the number cooked for", () => {
     renderHome({ plan: [{ day: "Wednesday", slot: "dinner", meal_id: 1, servings: 2 }] });
 

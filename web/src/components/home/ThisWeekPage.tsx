@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 
-import type { AppState, Day, DayAssignment, GroceryLine, Meal, WeekPlan } from "@/api/types";
-import { DAYS } from "@/api/types";
+import type { AppState, Day, DayAssignment, GroceryLine, Meal, MealSlot, WeekPlan } from "@/api/types";
+import { DAYS, MEAL_SLOTS } from "@/api/types";
 import { useAutoSavedPlan } from "@/hooks/useAutoSavedPlan";
 import { addDays, fromIso } from "@/lib/dates";
+import { choicesFor, couldBe, knownTimes } from "@/lib/mealTimes";
 
 import { type SampleActions, SampleNotice } from "./SampleNotice";
 import { TonightCard } from "./TonightCard";
@@ -32,12 +33,10 @@ interface Props {
 export function ThisWeekPage({ state, today, groceries, onSave, onCreateMeal, sample }: Props) {
   const plan = useAutoSavedPlan({ weekStart: state.week_start, plan: state.plan, save: onSave });
   const mealsById = new Map(state.meals.map((m) => [m.id, m]));
-  const mealOn = (day: Day) => {
-    const id = plan.draft[day].meal_id;
-    return id === null ? null : (mealsById.get(id) ?? null);
-  };
-  const servingsOn = (day: Day) =>
-    plan.draft[day].servings ?? mealOn(day)?.servings ?? 0;
+  const mealOn = (day: Day, slot: MealSlot = "dinner") =>
+    mealsById.get(plan.draft[day][slot]?.meal_id ?? -1) ?? null;
+  const servingsOn = (day: Day, slot: MealSlot = "dinner") =>
+    plan.draft[day][slot]?.servings ?? mealOn(day, slot)?.servings ?? 0;
 
   const dates = DAYS.map((_, index) => addDays(state.week_start, index));
   const todayIndex = dates.indexOf(today);
@@ -45,8 +44,16 @@ export function ThisWeekPage({ state, today, groceries, onSave, onCreateMeal, sa
   const day = DAYS[focus];
 
   const planned = new Set(DAYS.filter((d) => mealOn(d) !== null));
-  const plannedIds = new Set([...planned].map((d) => plan.draft[d].meal_id as number));
-  const servings = [...planned].reduce((total, d) => total + servingsOn(d), 0);
+  const dinnerIds = new Set([...planned].map((d) => plan.draft[d].dinner.meal_id as number));
+  // Everything to be eaten, not only the dinners: it is all on the list.
+  const eaten = DAYS.flatMap((d) =>
+    MEAL_SLOTS.flatMap((slot) => {
+      const meal = mealOn(d, slot);
+      return meal ? [{ id: meal.id, servings: servingsOn(d, slot) }] : [];
+    }),
+  );
+  const servings = eaten.reduce((total, meal) => total + meal.servings, 0);
+  const known = knownTimes(state.meal_times);
 
   // The notice takes the button that was pressed with it, so the keyboard
   // moves on to what comes next: choosing, or changing, tonight's meal. Only
@@ -94,8 +101,23 @@ export function ThisWeekPage({ state, today, groceries, onSave, onCreateMeal, sa
               ? { day: DAYS[focus + 1], meal: mealOn(DAYS[focus + 1]) }
               : null
           }
-          meals={state.meals}
-          plannedIds={plannedIds}
+          alsoToday={MEAL_SLOTS.flatMap((slot) => {
+            const meal = slot === "dinner" ? null : mealOn(day, slot);
+            return meal ? [{ slot, meal }] : [];
+          })}
+          hasMeals={state.meals.length > 0}
+          suggestable={state.meals.filter((meal) => couldBe("dinner", meal, known))}
+          plannedIds={dinnerIds}
+          choices={(query) =>
+            choicesFor({
+              slot: "dinner",
+              meals: state.meals,
+              templates: state.templates,
+              known,
+              thisWeek: dinnerIds,
+              query,
+            })
+          }
           onPick={(meal) => plan.pick(day, meal)}
           onCreate={async (name) => {
             const meal = await onCreateMeal(name, 4);
@@ -105,7 +127,7 @@ export function ThisWeekPage({ state, today, groceries, onSave, onCreateMeal, sa
         <WeekStats
           plannedDays={planned}
           servings={servings}
-          mealCount={plannedIds.size}
+          mealCount={new Set(eaten.map((meal) => meal.id)).size}
           // Still to get: not yet in the basket, and not already at home.
           itemsToBuy={groceries ? groceries.filter((line) => line.state === null).length : null}
         />

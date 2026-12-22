@@ -1,19 +1,20 @@
-import { Minus, Plus, X } from "lucide-react";
-import { useRef } from "react";
+import { Plus, X } from "lucide-react";
+import { type ReactNode, useRef } from "react";
 
 import type { Day, DayAssignment, Meal } from "@/api/types";
 import { MealAvatar } from "@/components/meals/MealAvatar";
 import { Button } from "@/components/ui/button";
+import type { ChoiceGroup } from "@/lib/mealTimes";
 import { cn } from "@/lib/utils";
 
 import { DAY_EDGE } from "./days";
 import { MealPicker } from "./MealPicker";
-
-const MAX_SERVINGS = 99;
+import { ServingsStepper } from "./ServingsStepper";
 
 /**
- * One day: its meal, how many it serves, and a way to clear it. The whole
- * meal area is the target for choosing a meal, empty or not.
+ * One day: its dinner, how many it serves, and a way to clear it. The whole
+ * meal area is the target for choosing a meal, empty or not. Breakfast and
+ * lunch, being optional, sit below it (`extras`).
  */
 export function DayCard({
   day,
@@ -21,13 +22,13 @@ export function DayCard({
   today,
   assignment,
   meal,
-  meals,
-  plannedIds,
+  choices,
   onPick,
   onCreate,
   onServings,
   onClear,
   openOnArrival = false,
+  extras,
 }: {
   day: Day;
   /** Day of the month, e.g. 16. */
@@ -35,14 +36,14 @@ export function DayCard({
   today: boolean;
   assignment: DayAssignment;
   meal: Meal | null;
-  meals: readonly Meal[];
-  plannedIds: ReadonlySet<number>;
+  choices: (query: string) => ChoiceGroup[];
   onPick: (meal: Meal) => void;
   onCreate: (name: string) => void;
   onServings: (servings: number) => void;
   onClear: () => void;
   /** Open the meal search straight away: the link here was for this day. */
   openOnArrival?: boolean;
+  extras: ReactNode;
 }) {
   const picker = useRef<HTMLButtonElement>(null);
   const servings = assignment.servings ?? meal?.servings ?? 1;
@@ -85,8 +86,7 @@ export function DayCard({
       </div>
 
       <MealPicker
-        meals={meals}
-        plannedIds={plannedIds}
+        choices={choices}
         current={meal}
         title={`Choose a meal for ${day}`}
         triggerRef={picker}
@@ -116,33 +116,13 @@ export function DayCard({
       </MealPicker>
 
       {meal && (
-        <div className="mt-auto flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-muted-foreground">Serves</span>
-          <div className="flex items-center gap-1" role="group" aria-label={`Servings on ${day}`}>
-            <Button
-              variant="outline"
-              size="icon-xs"
-              aria-label={`Fewer servings on ${day}`}
-              disabled={servings <= 1}
-              onClick={() => onServings(servings - 1)}
-            >
-              <Minus aria-hidden />
-            </Button>
-            <output aria-live="polite" className="w-6 text-center text-sm font-medium tabular-nums">
-              {servings}
-            </output>
-            <Button
-              variant="outline"
-              size="icon-xs"
-              aria-label={`More servings on ${day}`}
-              disabled={servings >= MAX_SERVINGS}
-              onClick={() => onServings(servings + 1)}
-            >
-              <Plus aria-hidden />
-            </Button>
-          </div>
+          <ServingsStepper servings={servings} of={`on ${day}`} onChange={onServings} />
         </div>
       )}
+
+      {extras}
     </li>
   );
 }

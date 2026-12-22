@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { DAYS, type Day, type DayAssignment, type Meal, type WeekPlan } from "@/api/types";
+import {
+  DAYS,
+  type Day,
+  type DayAssignment,
+  MEAL_SLOTS,
+  type Meal,
+  type MealSlot,
+  type WeekPlan,
+} from "@/api/types";
 
-export type Draft = Record<Day, DayAssignment>;
+/** A day always has a dinner, planned or not; breakfast and lunch are there
+ *  only once someone has added one. */
+export type DayPlan = Partial<Record<MealSlot, DayAssignment>> & { dinner: DayAssignment };
+export type Draft = Record<Day, DayPlan>;
 
 export interface Change {
   /** The week as it was before, which Undo puts back. */
@@ -86,41 +97,60 @@ export function useAutoSavedPlan({
   /** Show a new version of the week and save it. */
   const apply = (next: Draft, label: string | null) => {
     if (label) setChange({ before: draft, label });
-    setDraft(next);
-    queued.current = { weekStart, days: DAYS.map((day) => next[day]) };
+    const complete = clearingWhatWent(draft, next);
+    setDraft(complete);
+    queued.current = {
+      weekStart,
+      days: DAYS.flatMap((day) => MEAL_SLOTS.flatMap((slot) => complete[day][slot] ?? [])),
+    };
     void flush();
   };
 
-  const setDay = (day: Day, assignment: Omit<DayAssignment, "day" | "slot">, label: string) =>
-    apply({ ...draft, [day]: { day, slot: "dinner", ...assignment } }, label);
+  /** Change any number of meals as one change, with one Undo. */
+  const set = (assignments: readonly DayAssignment[], label: string) => {
+    if (assignments.length === 0) return;
+    const next = { ...draft };
+    for (const assignment of assignments) {
+      next[assignment.day] = { ...next[assignment.day], [assignment.slot]: assignment };
+    }
+    apply(next, label);
+  };
+
+  /** How many to plan a meal for, where nobody has said yet. */
+  const startingServings = (meal: Meal, slot: MealSlot): number => {
+    // A dinner is cooked whole. A breakfast or a lunch is one person's
+    // share of the recipe unless this week says otherwise: soup for four,
+    // planned for four lunches, is one pot and not four.
+    if (slot === "dinner") return meal.servings;
+    const already = DAYS.map((day) => draft[day][slot]?.servings).find(Boolean);
+    return already ?? 1;
+  };
 
   return {
     draft,
     status,
     change,
-    setDay,
-    /** Plan a meal on a day. */
-    pick: (day: Day, meal: Meal) =>
-      setDay(
-        day,
-        // A day keeps the servings it had; a new day starts at the recipe's.
-        { meal_id: meal.id, servings: draft[day].servings ?? meal.servings },
-        `${meal.name} on ${day}`,
+    set,
+    /** Plan a meal on a day, for dinner unless told otherwise. */
+    pick: (day: Day, meal: Meal, slot: MealSlot = "dinner") =>
+      set(
+        [
+          {
+            day,
+            slot,
+            meal_id: meal.id,
+            // A meal swapped for another keeps the servings it had.
+            servings: draft[day][slot]?.servings ?? startingServings(meal, slot),
+          },
+        ],
+        slot === "dinner" ? `${meal.name} on ${day}` : `${meal.name} for ${slot} on ${day}`,
       ),
+    clear: (day: Day, slot: MealSlot = "dinner") =>
+      set([cleared(day, slot)], slot === "dinner" ? `clearing ${day}` : `clearing ${day}'s ${slot}`),
     undo: () => {
       if (!change) return;
       apply(change.before, null);
       setChange(null);
-    },
-    /** Plan several meals at once, as one change: one Undo puts back all
-     *  of them. Each day starts at its recipe's servings. */
-    pickMany: (picks: readonly { day: Day; meal: Meal }[], label: string) => {
-      if (picks.length === 0) return;
-      const next = { ...draft };
-      for (const { day, meal } of picks) {
-        next[day] = { day, slot: "dinner", meal_id: meal.id, servings: meal.servings };
-      }
-      apply(next, label);
     },
     /** Remember the week before a change made elsewhere (a copy), for Undo. */
     remember: (before: Draft, label: string) => setChange({ before, label }),
@@ -128,11 +158,33 @@ export function useAutoSavedPlan({
 }
 
 export function toDraft(plan: readonly DayAssignment[]): Draft {
-  const byDay = new Map(plan.map((p) => [p.day, p]));
+  const draft = Object.fromEntries(
+    DAYS.map((day) => [day, { dinner: cleared(day, "dinner") }]),
+  ) as Draft;
+  for (const assignment of plan) draft[assignment.day][assignment.slot] = assignment;
+  return draft;
+}
+
+const cleared = (day: Day, slot: MealSlot): DayAssignment => ({
+  day,
+  slot,
+  meal_id: null,
+  servings: null,
+});
+
+/**
+ * `next`, with every breakfast and lunch `now` has and it does not marked
+ * as cleared. The server leaves alone what a save does not mention, so
+ * undoing an added lunch has to say that it is gone.
+ */
+function clearingWhatWent(now: Draft, next: Draft): Draft {
   return Object.fromEntries(
-    DAYS.map((day) => [
-      day,
-      byDay.get(day) ?? { day, slot: "dinner", meal_id: null, servings: null },
-    ]),
+    DAYS.map((day) => {
+      const gone = MEAL_SLOTS.filter((slot) => now[day][slot] && !next[day][slot]);
+      return [
+        day,
+        { ...next[day], ...Object.fromEntries(gone.map((slot) => [slot, cleared(day, slot)])) },
+      ];
+    }),
   ) as Draft;
 }

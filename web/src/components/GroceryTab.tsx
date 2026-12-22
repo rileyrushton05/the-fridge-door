@@ -49,8 +49,8 @@ interface Props extends GroceryActions {
   weekStart: string;
   /** The week's list, or null while it loads. */
   list: GroceryList | null;
-  /** Nights planned this week, to tell an empty week from meals without ingredients. */
-  plannedDays: number;
+  /** Meals planned this week, to tell an empty week from meals without ingredients. */
+  plannedMeals: number;
   pending: boolean;
 }
 
@@ -61,7 +61,7 @@ interface Props extends GroceryActions {
  * and "how much is left" is one number. Ticks are saved to the account, so
  * the phone in the shop and the laptop at home show the same list.
  */
-export function GroceryTab({ weekStart, list, plannedDays, pending, ...actions }: Props) {
+export function GroceryTab({ weekStart, list, plannedMeals, pending, ...actions }: Props) {
   const [copied, setCopied] = useState(false);
   const [usualsOpen, setUsualsOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
@@ -278,7 +278,7 @@ export function GroceryTab({ weekStart, list, plannedDays, pending, ...actions }
   if (list.lines.length === 0) {
     return (
       <div className="grid max-w-md gap-6">
-        {plannedDays === 0 ? (
+        {plannedMeals === 0 ? (
           <EmptyState
             message="Nothing is planned this week, so there is nothing to buy yet."
             action={{ to: "/plan", label: "Plan the week" }}

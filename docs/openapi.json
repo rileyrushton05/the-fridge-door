@@ -1469,7 +1469,7 @@
           "plan"
         ],
         "summary": "Suggest Meals",
-        "description": "A meal for each `empty` day: the ones not cooked recently, never one\nof the `planned` meals already on this week (app/suggest.py).\n\nSaves nothing. The page says which days are empty and what is planned,\nrather than the server reading its saved week, because the page may\nhold changes still on their way; it applies the suggestions as one\nchange, which it saves and can undo.",
+        "description": "A dinner for each `empty` day: the ones not cooked recently, never one\nof the `planned` meals already on this week (app/suggest.py), nor one\nknown only as a breakfast or a lunch (app/meal_times.py).\n\nSaves nothing. The page says which days are empty and what is planned,\nrather than the server reading its saved week, because the page may\nhold changes still on their way; it applies the suggestions as one\nchange, which it saves and can undo.",
         "operationId": "suggest_meals_api_plan__week__suggestions_get",
         "parameters": [
           {
@@ -1505,7 +1505,7 @@
               "items": {
                 "type": "integer"
               },
-              "maxItems": 7,
+              "maxItems": 21,
               "default": [],
               "title": "Planned"
             }
@@ -2390,6 +2390,13 @@
             },
             "type": "array",
             "title": "Templates"
+          },
+          "meal_times": {
+            "items": {
+              "$ref": "#/components/schemas/MealTimes"
+            },
+            "type": "array",
+            "title": "Meal Times"
           }
         },
         "type": "object",
@@ -2398,7 +2405,8 @@
           "meals",
           "ingredient_suggestions",
           "plan",
-          "templates"
+          "templates",
+          "meal_times"
         ],
         "title": "AppState",
         "description": "Everything the UI needs for one week, in a single response.\n\nThe point of this endpoint is latency: the Streamlit version issued a\nseparate query per section on every interaction, which is unnoticeable\nagainst a local file and painful across a network. One request, one\nround trip."
@@ -3274,6 +3282,28 @@
         "title": "MealSlot",
         "description": "Which meal of the day a plan is for, in the order they are eaten."
       },
+      "MealTimes": {
+        "properties": {
+          "meal_id": {
+            "type": "integer",
+            "title": "Meal Id"
+          },
+          "good_for": {
+            "items": {
+              "$ref": "#/components/schemas/MealSlot"
+            },
+            "type": "array",
+            "title": "Good For"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_id",
+          "good_for"
+        ],
+        "title": "MealTimes",
+        "description": "The meals of the day one of the user's meals suits."
+      },
       "MealUpdate": {
         "properties": {
           "name": {
@@ -3584,13 +3614,21 @@
             },
             "type": "array",
             "title": "Ingredients"
+          },
+          "good_for": {
+            "items": {
+              "$ref": "#/components/schemas/MealSlot"
+            },
+            "type": "array",
+            "title": "Good For"
           }
         },
         "type": "object",
         "required": [
           "name",
           "servings",
-          "ingredients"
+          "ingredients",
+          "good_for"
         ],
         "title": "TemplateRead"
       },

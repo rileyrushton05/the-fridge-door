@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AppState, Day, DayAssignment, Meal, PlanSuggestions, WeekPlan } from "@/api/types";
 import { WeeklyPlanTab } from "@/components/WeeklyPlanTab";
-import { makeMeal, makeState } from "@/test/factories";
+import { makeMeal, makeState, makeTemplate } from "@/test/factories";
 
 const WEEK = "2026-08-03";
 const spaghetti = makeMeal({ id: 1, name: "Spaghetti", servings: 4 });
@@ -23,6 +23,7 @@ function renderPlan(state: Partial<AppState> = {}) {
     onSave: vi.fn(echo),
     onCopyPrevious: vi.fn(async (): Promise<WeekPlan | null> => null),
     onCreateMeal: vi.fn(async (): Promise<Meal | null> => null),
+    onAddFromTemplate: vi.fn(async (): Promise<Meal | null> => null),
     onSuggest: vi.fn(
       async (_week: string, _empty: Day[], _planned: number[]): Promise<PlanSuggestions | null> =>
         null,
@@ -402,6 +403,222 @@ describe("filling empty days", () => {
         { day: "Tuesday", slot: "dinner", meal_id: 2, servings: 2 },
       ],
     });
+
+    expect(screen.queryByRole("button", { name: /^Fill / })).toBeNull();
+  });
+});
+
+describe("breakfast and lunch", () => {
+  const oats = makeMeal({
+    id: 5,
+    name: "Overnight Oats",
+    servings: 2,
+    ingredients: [{ ingredient_id: 1, name: "Rolled Oats", qty: 100, unit: "g" }],
+  });
+  const soup = makeMeal({ id: 6, name: "Soup", servings: 4 });
+  const meals = [spaghetti, tacos, oats, soup];
+  const breakfast = (on: Day, meal_id: number | null = 5, servings = 1) =>
+    ({ day: on, slot: "breakfast", meal_id, servings: meal_id ? servings : null }) as DayAssignment;
+
+  /** What the last save said about breakfasts and lunches. */
+  const extrasSaved = (onSave: ReturnType<typeof vi.fn>) =>
+    ((onSave.mock.lastCall?.[1] ?? []) as DayAssignment[]).filter((d) => d.slot !== "dinner");
+  const add = (on: string) =>
+    screen.getByRole("button", { name: new RegExp(`^Add (breakfast|lunch).* on ${on}$`) });
+  const row = (slot: string, on: string) =>
+    screen.getByRole("button", { name: new RegExp(`^${slot} on ${on}:`) });
+  const popup = () => screen.getByRole("dialog");
+
+  it("offers both on every day, and counts neither as missing", () => {
+    renderPlan({ meals });
+
+    expect(screen.getAllByRole("button", { name: /^Add breakfast or lunch on / })).toHaveLength(7);
+    expect(screen.getByText("of 7 nights planned").parentElement).toHaveTextContent("0 of 7");
+  });
+
+  it("plans a breakfast for one with a few letters and Enter, then asks for the rest", async () => {
+    const user = userEvent.setup();
+    const { props } = renderPlan({ meals });
+
+    await user.click(add("Monday"));
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
+    await user.keyboard("oats{Enter}");
+
+    // One serving, not the two the recipe makes; and one save, with the
+    // dinners left as they were.
+    expect(extrasSaved(props.onSave)).toEqual([breakfast("Monday")]);
+    expect(props.onSave).toHaveBeenCalledTimes(1);
+    expect(lastSaved(props.onSave).Tuesday.slot).toBe("dinner");
+    // On the details as a whole: the same Enter must not press a button.
+    expect(
+      within(popup()).getByRole("group", { name: "Overnight Oats, breakfast on Monday" }),
+    ).toHaveFocus();
+    expect(row("Breakfast", "Monday")).toHaveAccessibleName(
+      "Breakfast on Monday: Overnight Oats for 1",
+    );
+  });
+
+  it("plans a lunch when lunch is chosen, and then offers only breakfast", async () => {
+    const user = userEvent.setup();
+    const { props } = renderPlan({ meals });
+
+    await user.click(add("Friday"));
+    await user.click(within(popup()).getByRole("button", { name: "Lunch" }));
+    await user.click(screen.getByRole("option", { name: "Soup" }));
+    await user.click(within(popup()).getByRole("button", { name: "Done" }));
+
+    expect(extrasSaved(props.onSave)).toEqual([
+      { day: "Friday", slot: "lunch", meal_id: 6, servings: 1 },
+    ]);
+    expect(add("Friday")).toHaveAccessibleName("Add breakfast on Friday");
+    await waitFor(() => expect(row("Lunch", "Friday")).toHaveFocus());
+  });
+
+  it("starts at the servings the week's other breakfasts have", async () => {
+    const user = userEvent.setup();
+    const { props } = renderPlan({ meals, plan: [breakfast("Monday", 5, 3)] });
+
+    await user.click(add("Tuesday"));
+    await user.click(await screen.findByRole("option", { name: /^Soup/ }));
+
+    expect(extrasSaved(props.onSave)).toContainEqual(breakfast("Tuesday", 6, 3));
+  });
+
+  it("repeats on every weekday, leaving a day with something else alone, as one Undo", async () => {
+    const user = userEvent.setup();
+    const { props } = renderPlan({
+      meals,
+      plan: [breakfast("Monday", 5, 2), breakfast("Wednesday", 6)],
+    });
+
+    await user.click(row("Breakfast", "Monday"));
+    expect(
+      within(popup()).getByRole("button", { name: "Wednesday, which has Soup" }),
+    ).toBeDisabled();
+    await user.click(within(popup()).getByRole("button", { name: "Every weekday" }));
+
+    expect(extrasSaved(props.onSave)).toEqual([
+      breakfast("Monday", 5, 2),
+      breakfast("Tuesday", 5, 2),
+      breakfast("Wednesday", 6),
+      breakfast("Thursday", 5, 2),
+      breakfast("Friday", 5, 2),
+    ]);
+    expect(popup()).toHaveTextContent("8 servings this week");
+
+    await user.click(
+      screen.getByRole("button", { name: "Undo Overnight Oats for breakfast on 3 more days", hidden: true }),
+    );
+    // The server leaves alone what a save does not mention, so the days
+    // that went are named, and cleared.
+    expect(extrasSaved(props.onSave)).toEqual([
+      breakfast("Monday", 5, 2),
+      breakfast("Tuesday", null),
+      breakfast("Wednesday", 6),
+      breakfast("Thursday", null),
+      breakfast("Friday", null),
+    ]);
+  });
+
+  it("turns a repeated day off again", async () => {
+    const user = userEvent.setup();
+    const { props } = renderPlan({ meals, plan: [breakfast("Monday"), breakfast("Sunday")] });
+
+    await user.click(row("Breakfast", "Monday"));
+    const sunday = within(popup()).getByRole("button", { name: "Sunday" });
+    expect(sunday).toHaveAttribute("aria-pressed", "true");
+    await user.click(sunday);
+
+    expect(extrasSaved(props.onSave)).toContainEqual(breakfast("Sunday", null));
+    expect(sunday).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("changes how many are eating, and the meal, and removes it", async () => {
+    const user = userEvent.setup();
+    const { props } = renderPlan({ meals, plan: [breakfast("Monday")] });
+
+    await user.click(row("Breakfast", "Monday"));
+    await user.click(
+      within(popup()).getByRole("button", { name: "More servings for breakfast on Monday" }),
+    );
+    expect(extrasSaved(props.onSave)).toEqual([breakfast("Monday", 5, 2)]);
+
+    await user.click(within(popup()).getByRole("button", { name: "Change" }));
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
+    await user.keyboard("soup{Enter}");
+    // For as many as before.
+    expect(extrasSaved(props.onSave)).toEqual([breakfast("Monday", 6, 2)]);
+
+    await user.click(within(popup()).getByRole("button", { name: "Remove" }));
+    expect(extrasSaved(props.onSave)).toEqual([breakfast("Monday", null)]);
+    await waitFor(() => expect(add("Monday")).toHaveFocus());
+  });
+
+  it("adds a built-in idea and plans it in one go", async () => {
+    const user = userEvent.setup();
+    const porridge = makeMeal({ id: 9, name: "Porridge", servings: 1 });
+    const { props, rerender } = renderPlan({
+      meals,
+      templates: [makeTemplate({ name: "Porridge", good_for: ["breakfast"] })],
+    });
+    props.onAddFromTemplate.mockImplementation(async () => {
+      rerender(<WeeklyPlanTab {...props} state={{ ...props.state, meals: [...meals, porridge] }} />);
+      return porridge;
+    });
+
+    await user.click(add("Monday"));
+    const ideas = await screen.findByRole("group", { name: "Ideas" });
+    await user.click(within(ideas).getByRole("option", { name: /^Porridge/ }));
+
+    expect(props.onAddFromTemplate).toHaveBeenCalledWith("Porridge");
+    await waitFor(() => expect(extrasSaved(props.onSave)).toEqual([breakfast("Monday", 9)]));
+    expect(
+      await within(popup()).findByRole("group", { name: "Porridge, breakfast on Monday" }),
+    ).toBeInTheDocument();
+  });
+
+  it("stays on the search when a meal could not be made", async () => {
+    const user = userEvent.setup();
+    const { props } = renderPlan({ meals });
+
+    await user.click(add("Monday"));
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
+    await user.keyboard("Congee");
+    await user.click(await screen.findByRole("option", { name: /New meal “Congee”/ }));
+
+    expect(props.onCreateMeal).toHaveBeenCalledWith("Congee", 1);
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole("combobox")).toBeInTheDocument();
+  });
+
+  it("closes when the button that opened it is pressed again", async () => {
+    const user = userEvent.setup();
+    renderPlan({ meals });
+
+    await user.click(add("Monday"));
+    expect(popup()).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add breakfast or lunch on Monday", hidden: true }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("undoing a copy of last week takes away the lunches it brought", async () => {
+    const user = userEvent.setup();
+    const { props, rerender } = renderPlan({ meals });
+    props.onCopyPrevious.mockImplementation(async () => {
+      const days = [breakfast("Monday")];
+      rerender(<WeeklyPlanTab {...props} state={{ ...props.state, plan: days }} />);
+      return { week_start: WEEK, days };
+    });
+
+    await user.click(screen.getByRole("button", { name: /copy last week/i }));
+    await user.click(await screen.findByRole("button", { name: "Undo copying last week" }));
+
+    expect(extrasSaved(props.onSave)).toEqual([breakfast("Monday", null)]);
+  });
+
+  it("does not offer to fill dinners when only breakfasts are left", () => {
+    renderPlan({ meals: [oats], meal_times: [{ meal_id: 5, good_for: ["breakfast"] }] });
 
     expect(screen.queryByRole("button", { name: /^Fill / })).toBeNull();
   });

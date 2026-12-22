@@ -123,8 +123,9 @@ ingredient. You check each line, then the meal is created in one request.
   something to add up, and two empty days to fill. A notice says it is a
   sample, and can swap it for an empty week. Signing up keeps everything;
   logging in on another device brings it back.
-- **This week** opens on tonight's meal and what it needs, tomorrow's, and
-  how much of the week is planned.
+- **This week** opens on tonight's meal and what it needs, the day's
+  breakfast and lunch if there are any, tomorrow's dinner, and how much of
+  the week is planned.
 - **Meals** with a serving size and ingredients, three ways in: import a
   recipe from its link ([above](#import-a-recipe-from-a-link)), paste a
   recipe's ingredient list to be read the same way, or add them one at a
@@ -133,12 +134,18 @@ ingredient. You check each line, then the meal is created in one request.
   "eggs" stay one item rather than splitting the shopping list. Duplicate a
   meal to make a version of it (the veggie one, the one for guests): the
   copy opens with "(copy)" selected, ready to be typed over.
-- **About 40 templates** of common meals, ingredients filled in, added in
-  one click.
+- **About 50 templates** of common breakfasts, lunches and dinners,
+  ingredients filled in, added in one click.
 - **Weekly plan:** pick a meal and servings for each day of any week; it
   saves as you go, with undo. "Fill empty days" plans the meals you haven't
   cooked for longest in one click (one Undo puts them back), and "copy last
   week" carries a week forward.
+- **Breakfast and lunch, if you want them.** Add either to any day and
+  repeat it across the week in a click. A day without them never counts as
+  unplanned. Each starts at one serving, so a soup for four planned for four
+  lunches is bought once, not four times. Breakfast offers breakfasts and
+  lunch offers lunches, learned from the templates and from what you've had
+  before, with nothing to label.
 - **Grocery list:** everything planned for the week, totalled and grouped
   by aisle, in the order of your own shop (set once, with up and down
   buttons). Metric mass and volume (mg/g/kg, ml/L) convert to a common unit
@@ -291,7 +298,7 @@ instead:
 Everything a person creates belongs to one row in `users`: their `meals`,
 their `ingredients` (each person's own, so the autocomplete never suggests a
 stranger's), the `meal_ingredients` pairing them with quantities, and their
-`weekly_plans`, one row per meal of the day (dinner, so far). Ingredients may
+`weekly_plans`, one row per meal of the day. Ingredients may
 link to the shared ingredient catalogue. Names are unique per person ignoring
 case, quantities and servings are positive, and days are weekdays, all
 enforced by the database rather than only in Python.
@@ -425,9 +432,9 @@ cd web && npm run generate:api
   stores' terms restrict automated collection, so how prices are sourced is
   an open decision rather than a scraper waiting to be written. Entering
   them by hand is ruled out.
-- **One meal a day.** The plan holds dinner. Breakfast and lunch are next:
-  optional, so a day never looks unfinished without them, with a way to
-  repeat a meal across the week and plan leftovers.
+- **Every planned meal is a recipe.** There is no way yet to say "eating
+  out", or that Tuesday's lunch is what is left of Monday's dinner. Both are
+  next.
 - **Accessibility is not finished.** Automated rules find only part of it,
   and the app has not yet been through a full screen-reader pass. The browser
   tests run in Chromium only.

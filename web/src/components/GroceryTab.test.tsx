@@ -43,7 +43,7 @@ beforeEach(() => {
  * clicks shows up as it would.
  */
 function renderList(
-  props: { list?: GroceryList | null; plannedDays?: number; pending?: boolean } = {},
+  props: { list?: GroceryList | null; plannedMeals?: number; pending?: boolean } = {},
   overrides: Partial<GroceryActions> = {},
 ) {
   const actions: GroceryActions = {
@@ -65,7 +65,7 @@ function renderList(
       <GroceryTab
         weekStart={WEEK}
         list={list}
-        plannedDays={props.plannedDays ?? 2}
+        plannedMeals={props.plannedMeals ?? 2}
         pending={props.pending ?? false}
         {...actions}
         onCheck={(key, state) => {
@@ -115,14 +115,14 @@ describe("before there is a list", () => {
   });
 
   it("leads to planning when nothing is planned, and still takes extras", () => {
-    renderList({ list: listOf([]), plannedDays: 0 });
+    renderList({ list: listOf([]), plannedMeals: 0 });
     expect(screen.getByText(/Nothing is planned this week/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Plan the week" })).toHaveAttribute("href", "/plan");
     expect(screen.getByRole("textbox", { name: "Add something else" })).toBeInTheDocument();
   });
 
   it("leads to the meals when what is planned has no ingredients", () => {
-    renderList({ list: listOf([]), plannedDays: 3 });
+    renderList({ list: listOf([]), plannedMeals: 3 });
     expect(screen.getByText(/have no ingredients yet/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Add ingredients" })).toHaveAttribute("href", "/meals");
   });

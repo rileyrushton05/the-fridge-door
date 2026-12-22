@@ -88,6 +88,7 @@ def template_read(template: MealTemplate) -> TemplateRead:
             TemplateIngredientRead(name=item.name, qty=item.qty, unit=item.unit)
             for item in template.ingredients
         ],
+        good_for=list(template.good_for),
     )
 
 

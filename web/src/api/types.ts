@@ -12,13 +12,19 @@
  * nullability breaks the build instead of surfacing as `undefined`.
  */
 
-import { type components, dayOfWeekValues } from "./schema";
+import { type components, dayOfWeekValues, mealSlotValues } from "./schema";
 
 type Schemas = components["schemas"];
 
 /** The seven days, Monday first, exactly as the API's enum declares them. */
 export type Day = Schemas["DayOfWeek"];
 export const DAYS: readonly Day[] = dayOfWeekValues;
+
+/** Breakfast, lunch and dinner, in the order they are eaten. */
+export type MealSlot = Schemas["MealSlot"];
+export const MEAL_SLOTS: readonly MealSlot[] = mealSlotValues;
+/** Which meals of the day one meal suits, where that is known. */
+export type MealTimes = Schemas["MealTimes"];
 
 export type IngredientAmount = Schemas["IngredientAmount"];
 /** An ingredient as sent to be saved: a name, an amount and its unit. */

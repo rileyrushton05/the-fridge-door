@@ -6,12 +6,13 @@ from datetime import date
 
 from fastapi import APIRouter
 
+from app.meal_times import good_for
 from app.suggestions import ingredient_suggestions
 from app.templates import MEAL_TEMPLATES
 from server import serializers
 from server.deps import ServicesDep
 from server.routers.plans import monday_of
-from server.schemas import AppState, IngredientSuggestion
+from server.schemas import AppState, IngredientSuggestion, MealTimes
 
 router = APIRouter(prefix="/api", tags=["state"])
 
@@ -48,4 +49,10 @@ def get_state(services: ServicesDep, week: date | None = None) -> AppState:
             for plan in services.plans.get_week(week_start)
         ],
         templates=[serializers.template_read(t) for t in MEAL_TEMPLATES],
+        meal_times=[
+            MealTimes(meal_id=meal_id, good_for=slots)
+            for meal_id, slots in good_for(
+                ((meal.id, meal.name) for meal in meals), services.plans.slots_used()
+            ).items()
+        ],
     )

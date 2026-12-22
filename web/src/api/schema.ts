@@ -555,8 +555,9 @@ export interface paths {
         };
         /**
          * Suggest Meals
-         * @description A meal for each `empty` day: the ones not cooked recently, never one
-         *     of the `planned` meals already on this week (app/suggest.py).
+         * @description A dinner for each `empty` day: the ones not cooked recently, never one
+         *     of the `planned` meals already on this week (app/suggest.py), nor one
+         *     known only as a breakfast or a lunch (app/meal_times.py).
          *
          *     Saves nothing. The page says which days are empty and what is planned,
          *     rather than the server reading its saved week, because the page may
@@ -917,6 +918,8 @@ export interface components {
             plan: components["schemas"]["DayAssignment"][];
             /** Templates */
             templates: components["schemas"]["TemplateRead"][];
+            /** Meal Times */
+            meal_times: components["schemas"]["MealTimes"][];
         };
         /**
          * Category
@@ -1262,6 +1265,16 @@ export interface components {
          * @enum {string}
          */
         MealSlot: "breakfast" | "lunch" | "dinner";
+        /**
+         * MealTimes
+         * @description The meals of the day one of the user's meals suits.
+         */
+        MealTimes: {
+            /** Meal Id */
+            meal_id: number;
+            /** Good For */
+            good_for: components["schemas"]["MealSlot"][];
+        };
         /** MealUpdate */
         MealUpdate: {
             /** Name */
@@ -1394,6 +1407,8 @@ export interface components {
             servings: number;
             /** Ingredients */
             ingredients: components["schemas"]["TemplateIngredientRead"][];
+            /** Good For */
+            good_for: components["schemas"]["MealSlot"][];
         };
         /** WeekPlanRead */
         WeekPlanRead: {

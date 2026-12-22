@@ -240,6 +240,7 @@ export default function App() {
                 onSave={planner.savePlan}
                 onCopyPrevious={planner.copyPreviousWeek}
                 onCreateMeal={planner.addMeal}
+                onAddFromTemplate={planner.addFromTemplate}
                 onSuggest={planner.suggestMeals}
               />
             )}
@@ -247,7 +248,7 @@ export default function App() {
               <GroceryTab
                 weekStart={planner.state.week_start}
                 list={planner.grocery}
-                plannedDays={planner.state.plan.filter((d) => d.meal_id !== null).length}
+                plannedMeals={planner.state.plan.filter((d) => d.meal_id !== null).length}
                 pending={planner.groceryPending}
                 {...groceryActions(planner, planner.state.week_start)}
               />

@@ -45,7 +45,9 @@ export function NewMealPanel({
     ? state.templates.filter(
         (t) =>
           t.name.toLowerCase().includes(needle) ||
-          t.ingredients.some((i) => i.name.toLowerCase().includes(needle)),
+          t.ingredients.some((i) => i.name.toLowerCase().includes(needle)) ||
+          // "breakfast" finds the breakfasts.
+          t.good_for.some((slot) => slot.startsWith(needle)),
       )
     : state.templates;
 
