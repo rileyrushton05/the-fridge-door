@@ -409,11 +409,10 @@ export function GroceryTab({ weekStart, list, plannedDays, pending, ...actions }
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label={`Need ${line.name} after all`}
                       onClick={() => mark(line, null)}
                     >
                       <Undo2 aria-hidden />
-                      Need it
+                      Need it <span className="sr-only">after all: {line.name}</span>
                     </Button>
                   </li>
                 ))}

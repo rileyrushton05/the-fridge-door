@@ -40,7 +40,7 @@ test("add a meal from a template, ingredients included", async ({ page }) => {
   // The template is marked as added, so it cannot be added twice.
   await page.getByRole("button", { name: "New meal", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Chicken Stir Fry (added)" }),
+    page.getByRole("button", { name: /^Chicken Stir Fry .* Added$/ }),
   ).toBeDisabled();
 });
 
@@ -78,7 +78,7 @@ test("duplicate a meal and rename the copy by typing over its (copy)", async ({ 
   await page.getByLabel("Quantity", { exact: true }).fill("500");
   await page.getByLabel("Unit", { exact: true }).fill("g");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Edit Beef", exact: true })).toContainText("500 g");
+  await expect(page.getByRole("button", { name: "Edit Beef 500 g", exact: true })).toContainText("500 g");
 
   await page.getByRole("button", { name: `Duplicate ${name}` }).click();
 
@@ -90,7 +90,7 @@ test("duplicate a meal and rename the copy by typing over its (copy)", async ({ 
 
   const copy = `${name}, mild`;
   await expect(page.getByRole("heading", { level: 2, name: copy })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Edit Beef", exact: true })).toContainText("500 g");
+  await expect(page.getByRole("button", { name: "Edit Beef 500 g", exact: true })).toContainText("500 g");
   // Both are saved, each with its own ingredients.
   await page.reload();
   await expect(mealRow(page, copy)).toContainText("Serves 4 · 1 ingredient");
@@ -166,12 +166,12 @@ test("copy last week's plan forward, and undo it", async ({ page }) => {
 
   await page.getByRole("button", { name: "Next week" }).click();
   await expect(page.getByLabel("Week starting")).toHaveValue("2026-02-02");
-  await expect(dayPicker(page, "Wednesday")).toHaveAccessibleName("Wednesday: no meal");
+  await expect(dayPicker(page, "Wednesday")).toHaveAccessibleName("Wednesday: Add a meal");
   await page.getByRole("button", { name: "Copy last week" }).click();
   await expect(dayPicker(page, "Wednesday")).toHaveAccessibleName(`Wednesday: ${name}`);
 
   await page.getByRole("button", { name: "Undo copying last week" }).click();
-  await expect(dayPicker(page, "Wednesday")).toHaveAccessibleName("Wednesday: no meal");
+  await expect(dayPicker(page, "Wednesday")).toHaveAccessibleName("Wednesday: Add a meal");
 });
 
 test("home: plan the focal day in place, then any other day in one click", async ({ page }) => {
@@ -225,7 +225,7 @@ test("fill the empty days with meals not cooked lately, and undo it in one step"
   // A week far from the others, so earlier specs' plans are history, not
   // this week.
   await openWeek(page, "2026-06-01", "plan");
-  const empty = page.getByRole("button", { name: /^\w+day: no meal$/ });
+  const empty = page.getByRole("button", { name: /^\w+day: Add a meal$/ });
   // count() does not wait, so wait for the week to be on screen first.
   await expect(dayPicker(page, "Sunday")).toBeVisible();
   const before = await empty.count();
@@ -239,7 +239,7 @@ test("fill the empty days with meals not cooked lately, and undo it in one step"
 
   // A new guest has seven sample meals, one for each day of this week.
   await expect(empty).toHaveCount(0);
-  const planned = page.getByRole("button", { name: /^\w+day: (?!no meal$)/ });
+  const planned = page.getByRole("button", { name: /^\w+day: (?!Add a meal$)/ });
   const meals = (await planned.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent ?? ""))).map(
     (label) => label.replace(/^\w+day: /, ""),
   );

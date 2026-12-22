@@ -211,7 +211,7 @@ describe("already at home", () => {
     expect(within(atHome()!).getByText("Onion")).toBeInTheDocument();
     expect(count()).toHaveTextContent("0of 2 in the basket");
 
-    await user.click(screen.getByRole("button", { name: "Need Onion after all" }));
+    await user.click(screen.getByRole("button", { name: "Need it after all: Onion" }));
 
     expect(actions.onCheck).toHaveBeenLastCalledWith("onion|", null);
     expect(atHome()).not.toBeInTheDocument();

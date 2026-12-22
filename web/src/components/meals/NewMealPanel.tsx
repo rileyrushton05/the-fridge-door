@@ -150,15 +150,16 @@ export function NewMealPanel({
                       type="button"
                       disabled={pending || added}
                       onClick={() => onCreateFromTemplate(template.name)}
-                      aria-label={added ? `${template.name} (added)` : `Add ${template.name}`}
                       className="flex w-full items-start justify-between gap-3 rounded-lg border p-3 text-left outline-none transition-colors hover:border-primary/50 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border disabled:hover:bg-transparent"
                     >
                       <span className="min-w-0">
-                        <span className="block text-sm font-medium">{template.name}</span>
+                        <span className="block text-sm font-medium">
+                          {!added && <span className="sr-only">Add</span>} {template.name}
+                        </span>{" "}
                         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                           {template.ingredients.map((i) => i.name).join(", ")}
                         </span>
-                      </span>
+                      </span>{" "}
                       <span className="mt-0.5 shrink-0 text-xs text-muted-foreground">
                         {added ? "Added" : <Plus aria-hidden className="size-4" />}
                       </span>

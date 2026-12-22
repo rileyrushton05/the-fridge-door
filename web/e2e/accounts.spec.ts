@@ -64,7 +64,7 @@ test("a first visit lands in a guest session with sample meals planned around to
 
   // Two days are left empty, with meals to fill them.
   await goTo(page, "Plan");
-  const empty = page.getByRole("button", { name: /^\w+day: no meal$/ });
+  const empty = page.getByRole("button", { name: /^\w+day: Add a meal$/ });
   await expect(empty).toHaveCount(2);
   await page.getByRole("button", { name: "Fill 2 empty days" }).click();
   await expect(empty).toHaveCount(0);

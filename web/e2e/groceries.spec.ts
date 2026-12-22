@@ -75,7 +75,7 @@ test("extras, usuals, things already at home and the aisle order all stay put", 
   await pastaMenu.getByRole("menuitem", { name: "Already have it" }).click();
   await expect(pastaMenu).toBeHidden();
   const atHome = page.getByRole("region", { name: /^Already have/ });
-  await expect(atHome.getByText("Pasta")).toBeVisible();
+  await expect(atHome.getByText("Pasta", { exact: true })).toBeVisible();
 
   // The pantry first, as in this person's shop.
   await page.getByRole("button", { name: "Aisle order" }).click();
@@ -91,7 +91,7 @@ test("extras, usuals, things already at home and the aisle order all stay put", 
   const toGet = page.getByRole("region", { name: /^To get/ });
   await expect(toGet.getByRole("heading", { level: 3 }).first()).toHaveText("Pantry");
   await expect(page.getByRole("checkbox", { name: "Milk extra 2 L" })).toBeVisible();
-  await expect(atHome.getByText("Pasta")).toBeVisible();
+  await expect(atHome.getByText("Pasta", { exact: true })).toBeVisible();
 
   // Next week: the usual is one click away.
   await page.getByRole("button", { name: "Next week" }).click();

@@ -196,7 +196,7 @@ describe("creating a meal", () => {
       const { props } = renderTab(makeState({ templates: [omelette] }));
       props.onAddFromTemplate.mockImplementation(async () => created);
 
-      await user.click(screen.getByRole("button", { name: "Add Omelette" }));
+      await user.click(screen.getByRole("button", { name: /^Add Omelette / }));
 
       expect(props.onAddFromTemplate).toHaveBeenCalledWith("Omelette");
       await waitFor(() => expect(selection()).toBe("5"));
@@ -207,7 +207,7 @@ describe("creating a meal", () => {
         makeState({ templates: [omelette], meals: [makeMeal({ name: "omelette" })] }),
         "/meals?meal=new",
       );
-      expect(screen.getByRole("button", { name: "Omelette (added)" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: /^Omelette .* Added$/ })).toBeDisabled();
     });
 
     it("finds templates by name or by what's in them", async () => {
@@ -216,8 +216,8 @@ describe("creating a meal", () => {
 
       await user.type(screen.getByLabelText("Search templates"), "bread");
 
-      expect(screen.getByRole("button", { name: "Add Beans on Toast" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Add Omelette" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Add Beans on Toast / })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Add Omelette / })).not.toBeInTheDocument();
     });
   });
 });
@@ -448,7 +448,7 @@ describe("ingredients", () => {
       "/meals?meal=1",
     );
 
-    expect(screen.getByRole("button", { name: "Edit Garlic" })).toHaveTextContent("1 clove");
+    expect(screen.getByRole("button", { name: "Edit Garlic 1 clove" })).toHaveTextContent("1 clove");
   });
 
   it("removes one", async () => {
@@ -484,7 +484,7 @@ describe("ingredients", () => {
       const { props, rerender } = renderTab(withQty(200), "/meals?meal=1");
 
       rerender(<MealsTab {...props} state={withQty(400)} />);
-      await user.click(screen.getByRole("button", { name: "Edit Pasta" }));
+      await user.click(screen.getByRole("button", { name: /^Edit Pasta / }));
       expect(screen.getByLabelText("Quantity of Pasta")).toHaveFocus();
       await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -495,7 +495,7 @@ describe("ingredients", () => {
       const user = userEvent.setup();
       const { props } = renderTab(withQty(200), "/meals?meal=1");
 
-      await user.click(screen.getByRole("button", { name: "Edit Pasta" }));
+      await user.click(screen.getByRole("button", { name: /^Edit Pasta / }));
       await user.keyboard("{Escape}");
 
       expect(screen.queryByLabelText("Quantity of Pasta")).not.toBeInTheDocument();

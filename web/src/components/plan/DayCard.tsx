@@ -83,26 +83,29 @@ export function DayCard({
         plannedIds={plannedIds}
         current={meal}
         title={`Choose a meal for ${day}`}
-        triggerLabel={`${day}: ${meal?.name ?? "no meal"}`}
         onPick={onPick}
         onCreate={onCreate}
         defaultOpen={openOnArrival}
       >
-        {() =>
-          meal ? (
-            <>
-              <MealAvatar meal={meal} />
-              <span className="min-w-0 flex-1 text-sm leading-snug font-medium">
-                {meal.name}
+        {/* Named by what it shows, after the day: "Monday: Tacos". */}
+        {() => (
+          <>
+            <span className="sr-only">{day}:</span>{" "}
+            {meal ? (
+              <>
+                <MealAvatar meal={meal} />
+                <span className="min-w-0 flex-1 text-sm leading-snug font-medium">
+                  {meal.name}
+                </span>
+              </>
+            ) : (
+              <span className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground">
+                <Plus aria-hidden className="size-4" />
+                Add a meal
               </span>
-            </>
-          ) : (
-            <span className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground">
-              <Plus aria-hidden className="size-4" />
-              Add a meal
-            </span>
-          )
-        }
+            )}
+          </>
+        )}
       </MealPicker>
 
       {meal && (

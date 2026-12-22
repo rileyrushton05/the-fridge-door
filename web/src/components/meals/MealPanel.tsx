@@ -396,10 +396,11 @@ function IngredientRow({
       <button
         type="button"
         onClick={startEditing}
-        aria-label={`Edit ${ingredient.name}`}
         className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-1.5 py-1.5 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="truncate font-medium">{ingredient.name}</span>
+        <span className="truncate font-medium">
+          <span className="sr-only">Edit</span> {ingredient.name}
+        </span>{" "}
         <span className="shrink-0 text-muted-foreground tabular-nums">
           {formatAmount(ingredient.qty, ingredient.unit)}
         </span>

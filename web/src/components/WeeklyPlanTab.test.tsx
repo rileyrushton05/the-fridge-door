@@ -73,7 +73,7 @@ describe("the week", () => {
       "2 of 7 nights planned",
     );
     expect(picker("Monday")).toHaveAccessibleName("Monday: Spaghetti");
-    expect(picker("Tuesday")).toHaveAccessibleName("Tuesday: no meal");
+    expect(picker("Tuesday")).toHaveAccessibleName("Tuesday: Add a meal");
     expect(within(day("Thursday")).getByText("2")).toBeInTheDocument();
   });
 });
@@ -143,7 +143,7 @@ describe("choosing a meal", () => {
     await user.keyboard("t");
 
     expect(props.onSave).not.toHaveBeenCalled();
-    expect(picker("Monday")).toHaveAccessibleName("Monday: no meal");
+    expect(picker("Monday")).toHaveAccessibleName("Monday: Add a meal");
   });
 
   it("choosing the meal a day already has changes nothing", async () => {
@@ -191,7 +191,7 @@ describe("servings and clearing", () => {
     await user.click(screen.getByRole("button", { name: "Clear Monday" }));
 
     expect(lastSaved(props.onSave).Monday).toEqual({ day: "Monday", meal_id: null, servings: null });
-    expect(picker("Monday")).toHaveAccessibleName("Monday: no meal");
+    expect(picker("Monday")).toHaveAccessibleName("Monday: Add a meal");
   });
 });
 
@@ -255,7 +255,7 @@ describe("saving", () => {
     expect(props.onSave).toHaveBeenCalledTimes(1);
     expect(props.onSave).toHaveBeenCalledWith(WEEK, expect.any(Array));
     // The new week shows its own (empty) plan, not the change.
-    expect(picker("Monday")).toHaveAccessibleName("Monday: no meal");
+    expect(picker("Monday")).toHaveAccessibleName("Monday: Add a meal");
   });
 });
 
