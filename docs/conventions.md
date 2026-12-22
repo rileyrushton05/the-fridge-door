@@ -269,7 +269,9 @@ above. The schema itself is described in
   axe-core, at desktop and phone widths and in both themes. Something new
   that opens gets a line in `web/e2e/accessibility.spec.ts`. Prefer naming a
   control by its visible text, adding `sr-only` words where that is not
-  enough, over an `aria-label` that replaces it.
+  enough, over an `aria-label` that replaces it. While something is open,
+  the size of a button behind it is not judged (`web/e2e/axe.ts`): how much
+  of it shows depends on where the popup's edge falls.
 - An action that removes the control it came from moves focus to what is
   nearest, as it happens (`web/src/lib/focus.ts`). axe cannot see this.
   Tests: `web/e2e/keyboard.spec.ts`.
