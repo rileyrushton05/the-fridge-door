@@ -122,8 +122,8 @@ anything unmatched stays private and unlinked. See app/catalog.py.
 positive; `unit` is empty for count items ("2 onions").
 
 **weekly_plans.** One meal of one day of one week for one person, unique on
-`(user_id, week_start_date, day_of_week, slot)`. `slot` defaults to dinner,
-the only meal the app offers so far. A row with no meal is a slot
+`(user_id, week_start_date, day_of_week, slot)`. `slot` is
+breakfast, lunch or dinner, and defaults to dinner. A row with no meal is a slot
 deliberately cleared, which is different from one never set (no row).
 `servings` NULL means cook the recipe as written.
 
