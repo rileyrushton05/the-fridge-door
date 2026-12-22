@@ -218,8 +218,9 @@ class AuthService:
     def start_guest(self, sample_week: date | None = None) -> SignedIn:
         """A new account with no credentials, and a session for it.
 
-        With `sample_week`, the account starts with sample meals planned in
-        that week (app/samples.py), so the first screen has something on it.
+        With `sample_week`, the visitor's own date, the account starts with
+        sample meals planned around that day (app/samples.py), so the first
+        screen has something on it.
         """
         network = subject("network", self._network)
         self._refuse_if_throttled(

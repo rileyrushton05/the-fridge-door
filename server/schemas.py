@@ -372,7 +372,8 @@ class SessionsEnded(ResponseSchema):
 
 class GuestStart(RequestSchema):
     """Optional: ask for sample meals, planned in the week containing this
-    date (the browser's own week, since the server cannot know its zone)."""
+    date and around it, so that day has a meal. Send the browser's own date
+    today, since the server cannot know its zone."""
 
     sample_week: date | None = None
 

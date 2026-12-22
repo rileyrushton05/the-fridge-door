@@ -6,7 +6,7 @@
  * the local server, and in production Vercel serves both from one origin.
  */
 
-import { mondayOf } from "../lib/dates";
+import { toIso } from "../lib/dates";
 import { noteApiFailure } from "../lib/monitoring";
 import type {
   Account,
@@ -74,7 +74,7 @@ export function onGuestSessionStarted(listener: () => void): () => void {
 /**
  * Start a guest session: a real account with no email or password, so a
  * first visit lands in a working planner instead of a sign-in wall, with
- * sample meals planned in this week (the browser's week, since the server
+ * sample meals planned around today (the browser's today, since the server
  * cannot know the visitor's time zone).
  *
  * Shared by every request that finds itself signed out at the same moment,
@@ -86,7 +86,7 @@ function startGuestSession(): Promise<void> {
   guestSession ??= send("/api/auth/guest", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sample_week: mondayOf(new Date()) }),
+    body: JSON.stringify({ sample_week: toIso(new Date()) }),
   })
     .then(async (response) => {
       if (!response.ok) throw await toApiError(response);

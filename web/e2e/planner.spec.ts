@@ -237,19 +237,13 @@ test("fill the empty days with meals not cooked lately, and undo it in one step"
   await page.getByRole("button", { name: /^Fill (\d+ empty days|the empty day)$/ }).click();
   expect((await saved).ok()).toBe(true);
 
-  // A new guest has a few sample meals, fewer than seven days: as many
-  // days are filled as there are meals, each with a different one, and the
-  // page says why the rest are still empty.
-  const note = page.getByText(/^Filled \d+ of \d+ empty days/);
-  await expect(note).toBeVisible();
-  const [, filled, of] = (await note.innerText()).match(/Filled (\d+) of (\d+)/) ?? [];
-  expect(Number(of)).toBe(before);
-  await expect(empty).toHaveCount(before - Number(filled));
+  // A new guest has seven sample meals, one for each day of this week.
+  await expect(empty).toHaveCount(0);
   const planned = page.getByRole("button", { name: /^\w+day: (?!no meal$)/ });
   const meals = (await planned.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent ?? ""))).map(
     (label) => label.replace(/^\w+day: /, ""),
   );
-  expect(meals).toHaveLength(Number(filled));
+  expect(meals).toHaveLength(7);
   expect(new Set(meals).size).toBe(meals.length);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 

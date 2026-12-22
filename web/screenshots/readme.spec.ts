@@ -1,10 +1,10 @@
 /**
  * The README's screenshots (see playwright.screenshots.config.ts).
  *
- * A first visit starts a guest with the sample meals on four days; a few
- * more are added from the templates and the whole current week planned, so
- * every page has something real to show. All through the app's own API, as
- * the page itself would, against the throwaway database.
+ * A first visit starts a guest with a sample week; a few more meals are
+ * added from the templates and the whole current week planned, so every page
+ * has something real to show. All through the app's own API, as the page
+ * itself would, against the throwaway database.
  */
 
 import { fileURLToPath } from "node:url";

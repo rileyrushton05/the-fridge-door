@@ -220,6 +220,40 @@ def test_add_from_template_rolls_back_entirely_on_failure(meals):
     assert meals.list_all() == []
 
 
+def test_add_from_templates_makes_the_same_meals_as_one_at_a_time(meals):
+    def saved(name):
+        meal = next(m for m in meals.list_all() if m.name == name)
+        lines = meals.list_ingredients(meal.id)
+        return meal.servings, sorted((i.name, link.qty, link.unit) for link, i in lines)
+
+    # Garlic is in both, and is in the library already, spelled differently.
+    meals.add_ingredient(meals.add("Aioli").id, "garlic", 1, "cloves")
+    soup = MealTemplate(
+        "Soup",
+        4,
+        (TemplateIngredient("Garlic", 2, "clove"), TemplateIngredient("Onion", 1)),
+    )
+    curry = MealTemplate("Curry", 2, (TemplateIngredient("Garlic", 3, "cloves"),))
+
+    together = meals.add_from_templates([soup, curry])
+
+    assert [m.name for m in together] == ["Soup", "Curry"]
+    for template in (soup, curry):
+        meals.add_from_template(template._replace(name=f"{template.name} alone"))
+        assert saved(template.name) == saved(f"{template.name} alone")
+
+
+def test_add_from_templates_refuses_a_name_already_taken(meals):
+    meals.add("soup")
+
+    with pytest.raises(DuplicateNameError):
+        meals.add_from_templates(
+            [MealTemplate("Soup", 4, (TemplateIngredient("Onion", 1),))]
+        )
+
+    assert [m.name for m in meals.list_all()] == ["soup"]
+
+
 # ----------------------------------------------------------- weekly plans
 
 

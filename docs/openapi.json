@@ -2983,7 +2983,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "GuestStart",
-        "description": "Optional: ask for sample meals, planned in the week containing this\ndate (the browser's own week, since the server cannot know its zone)."
+        "description": "Optional: ask for sample meals, planned in the week containing this\ndate and around it, so that day has a meal. Send the browser's own date\ntoday, since the server cannot know its zone."
       },
       "ImportedRecipe": {
         "properties": {

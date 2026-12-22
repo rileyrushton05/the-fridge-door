@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { toIso } from "../lib/dates";
 import { ApiError, UNREACHABLE, api, onGuestSessionStarted } from "./client";
 
 function mockFetch(response: Partial<Response> & { json?: () => unknown }) {
@@ -259,7 +260,7 @@ describe("guest sessions and signing in", () => {
   const created = { ok: true, status: 201, json: async () => ({}) };
   const ok = (body: unknown = {}) => ({ ok: true, status: 200, json: async () => body });
 
-  it("asks for sample meals in this week when starting a guest session", async () => {
+  it("asks for sample meals planned around today when starting a guest session", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(notSignedIn)
@@ -270,8 +271,7 @@ describe("guest sessions and signing in", () => {
     await api.getPlan("2026-08-03");
 
     const body = JSON.parse(fetchMock.mock.calls[1][1].body);
-    expect(body.sample_week).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(new Date(`${body.sample_week}T00:00:00`).getDay()).toBe(1); // a Monday
+    expect(body.sample_week).toBe(toIso(new Date()));
   });
 
   it("tells listeners a guest session started", async () => {

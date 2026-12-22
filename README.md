@@ -113,9 +113,9 @@ ingredient. You check each line, then the meal is created in one request.
 
 <img align="right" width="230" alt="The grocery list on a phone, with the tab bar along the bottom" src="docs/images/groceries-phone.png">
 
-- **Start straight away.** A first visit opens as a guest with three sample
-  meals planned on four days of the current week, so the grocery list has
-  something to show. Signing up keeps everything; logging in on another
+- **Start straight away.** A first visit opens as a guest with a
+  sample week planned around today, so there is a meal for tonight, a
+  grocery list with something to add up, and two empty days to fill. Signing up keeps everything; logging in on another
   device brings it back.
 - **This week** opens on tonight's meal and what it needs, tomorrow's, and
   how much of the week is planned.
