@@ -7,7 +7,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.models import DayOfWeek, persisted_id
+from app.meal_times import could_be, good_for
+from app.models import DayOfWeek, MealSlot, persisted_id
 from app.planner import weekly_shopping
 from app.suggest import day_date, suggest_for_empty_days
 from server import serializers
@@ -74,10 +75,11 @@ def suggest_meals(
     week: date,
     services: ServicesDep,
     empty: Annotated[list[DayOfWeek], Query(max_length=7)] = [],  # noqa: B006
-    planned: Annotated[list[int], Query(max_length=7)] = [],  # noqa: B006
+    planned: Annotated[list[int], Query(max_length=21)] = [],  # noqa: B006
 ) -> PlanSuggestions:
-    """A meal for each `empty` day: the ones not cooked recently, never one
-    of the `planned` meals already on this week (app/suggest.py).
+    """A dinner for each `empty` day: the ones not cooked recently, never one
+    of the `planned` meals already on this week (app/suggest.py), nor one
+    known only as a breakfast or a lunch (app/meal_times.py).
 
     Saves nothing. The page says which days are empty and what is planned,
     rather than the server reading its saved week, because the page may
@@ -85,15 +87,19 @@ def suggest_meals(
     change, which it saves and can undo.
     """
     week_start = monday_of(week)
+    rows = [(row.meal_id, row) for row in services.plans.list_planned() if row.meal_id]
     history = [
-        (row.meal_id, day_date(row.week_start_date, DayOfWeek(row.day_of_week)))
-        for row in services.plans.list_planned()
-        if row.meal_id is not None
+        (meal_id, day_date(row.week_start_date, DayOfWeek(row.day_of_week)))
+        for meal_id, row in rows
     ]
+    meals = [(persisted_id(meal), meal.name) for meal in services.meals.list_all()]
+    known = good_for(meals, ((meal_id, MealSlot(row.slot)) for meal_id, row in rows))
     chosen = suggest_for_empty_days(
         week_start=week_start,
         empty=empty,
-        meal_ids=[persisted_id(meal) for meal in services.meals.list_all()],
+        meal_ids=[
+            meal_id for meal_id, _ in meals if could_be(MealSlot.DINNER, meal_id, known)
+        ],
         planned=history,
         already_this_week=planned,
     )

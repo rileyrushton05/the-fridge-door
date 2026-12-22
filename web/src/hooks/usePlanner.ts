@@ -50,7 +50,7 @@ import type {
 } from "../api/types";
 import { parseWeek, useSearchParam } from "../lib/location";
 
-type Library = Pick<AppState, "meals" | "ingredient_suggestions" | "templates">;
+type Library = Pick<AppState, "meals" | "ingredient_suggestions" | "templates" | "meal_times">;
 
 /**
  * Whether what is on screen is current:
@@ -107,6 +107,7 @@ export function usePlanner({
         meals: state.meals,
         ingredient_suggestions: state.ingredient_suggestions,
         templates: state.templates,
+        meal_times: state.meal_times,
       };
     },
   });

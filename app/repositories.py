@@ -575,6 +575,18 @@ class WeeklyPlanRepository(_Repository):
             rows, key=lambda p: (p.week_start_date, days[p.day_of_week], slots[p.slot])
         )
 
+    def slots_used(self) -> list[tuple[int, MealSlot]]:
+        """Each meal with each slot it has been planned in, in any week, once."""
+        rows = self._session.execute(
+            sa_select(col(WeeklyPlan.meal_id), col(WeeklyPlan.slot))
+            .where(
+                col(WeeklyPlan.user_id) == self._user_id,
+                col(WeeklyPlan.meal_id).is_not(None),
+            )
+            .distinct()
+        ).tuples()
+        return [(meal_id, MealSlot(slot)) for meal_id, slot in rows if meal_id]
+
     def set_day(
         self,
         week_start_date: date,

@@ -702,6 +702,14 @@ def _plan(client, week: date, **days: int) -> None:
     assert response.status_code == 200, response.text
 
 
+def _plan_slot(client, week: date, slot: str, meal_id: int) -> None:
+    response = client.put(
+        f"/api/plan/{week.isoformat()}",
+        json={"days": [{"day": "Monday", "slot": slot, "meal_id": meal_id}]},
+    )
+    assert response.status_code == 200, response.text
+
+
 def _suggest(client, week: date, empty: list[str], planned: list[int] = ()):
     params = [("empty", day) for day in empty] + [("planned", m) for m in planned]
     response = client.get(f"/api/plan/{week.isoformat()}/suggestions", params=params)
@@ -739,6 +747,45 @@ def test_suggestions_answer_for_the_week_containing_the_date(client):
     )
 
     assert response.json()["week_start"] == MONDAY.isoformat()
+
+
+def test_breakfasts_and_lunches_are_not_suggested_for_dinner(client):
+    """A built-in breakfast, and a meal of their own only ever had at lunch."""
+    client.post("/api/meals/from-template/Porridge")
+    wrap, curry = (_create_meal(client, n)["id"] for n in ("My Wrap", "Curry"))
+    _plan_slot(client, MONDAY - timedelta(weeks=9), "lunch", wrap)
+
+    assert _suggest(client, MONDAY, ["Monday", "Tuesday"]) == {"Monday": curry}
+
+
+def test_a_lunch_that_has_also_been_a_dinner_is_still_suggested(client):
+    soup = _create_meal(client, "Soup")["id"]
+    _plan_slot(client, MONDAY - timedelta(weeks=9), "lunch", soup)
+    _plan(client, MONDAY - timedelta(weeks=8), Monday=soup)
+
+    assert _suggest(client, MONDAY, ["Monday"]) == {"Monday": soup}
+
+
+def test_a_full_week_of_different_meals_can_be_named_as_planned(client):
+    """Three meals a day for seven days."""
+    curry = _create_meal(client, "Curry")["id"]
+
+    planned = list(range(1000, 1021))
+    assert _suggest(client, MONDAY, ["Monday"], planned) == {"Monday": curry}
+
+
+def test_state_says_which_meals_of_the_day_each_meal_suits(client):
+    client.post("/api/meals/from-template/Porridge")
+    wrap, _unknown = (_create_meal(client, n)["id"] for n in ("My Wrap", "Curry"))
+    _plan_slot(client, MONDAY - timedelta(weeks=9), "lunch", wrap)
+
+    state = client.get(f"/api/state?week={MONDAY.isoformat()}").json()
+
+    ids = {meal["id"]: meal["name"] for meal in state["meals"]}
+    assert {ids[m["meal_id"]]: m["good_for"] for m in state["meal_times"]} == {
+        "Porridge": ["breakfast"],
+        "My Wrap": ["lunch"],
+    }
 
 
 def test_someone_elses_history_is_not_used(client):

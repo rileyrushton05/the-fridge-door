@@ -17,6 +17,7 @@ export function makeTemplate(overrides: Partial<MealTemplate> = {}): MealTemplat
     name: "Omelette",
     servings: 1,
     ingredients: [{ name: "Eggs", qty: 3, unit: "" }],
+    good_for: ["dinner"],
     ...overrides,
   };
 }
@@ -28,6 +29,7 @@ export function makeState(overrides: Partial<AppState> = {}): AppState {
     ingredient_suggestions: [],
     plan: [],
     templates: [],
+    meal_times: [],
     ...overrides,
   };
 }

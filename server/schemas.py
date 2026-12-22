@@ -297,6 +297,14 @@ class TemplateRead(ResponseSchema):
     name: str
     servings: int
     ingredients: list[TemplateIngredientRead]
+    good_for: list[MealSlot]
+
+
+class MealTimes(ResponseSchema):
+    """The meals of the day one of the user's meals suits."""
+
+    meal_id: int
+    good_for: list[MealSlot]
 
 
 class AppState(ResponseSchema):
@@ -315,6 +323,9 @@ class AppState(ResponseSchema):
     ingredient_suggestions: list[IngredientSuggestion]
     plan: list[DayAssignment]
     templates: list[TemplateRead]
+    #: From the built-in meals and from how each has been planned
+    #: (app/meal_times.py). A meal nothing is known about is left out.
+    meal_times: list[MealTimes]
 
 
 class Credentials(RequestSchema):

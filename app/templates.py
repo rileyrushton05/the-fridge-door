@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from app.models import MealSlot
+
 
 class TemplateIngredient(NamedTuple):
     """One line of a template's ingredient list."""
@@ -25,14 +27,29 @@ class MealTemplate(NamedTuple):
     name: str
     servings: int
     ingredients: tuple[TemplateIngredient, ...]
+    #: The meals of the day it suits, so porridge is not suggested for dinner.
+    good_for: tuple[MealSlot, ...] = (MealSlot.DINNER,)
 
 
-def _template(name: str, servings: int, *ingredients: tuple) -> MealTemplate:
+BREAKFAST = (MealSlot.BREAKFAST,)
+LUNCH = (MealSlot.LUNCH,)
+DINNER = (MealSlot.DINNER,)
+BREAKFAST_OR_DINNER = (MealSlot.BREAKFAST, MealSlot.DINNER)
+LUNCH_OR_DINNER = (MealSlot.LUNCH, MealSlot.DINNER)
+
+
+def _template(
+    name: str,
+    servings: int,
+    *ingredients: tuple,
+    good_for: tuple[MealSlot, ...] = DINNER,
+) -> MealTemplate:
     """Build a MealTemplate from terse (name, qty, unit) tuples."""
     return MealTemplate(
         name=name,
         servings=servings,
         ingredients=tuple(TemplateIngredient(*item) for item in ingredients),
+        good_for=good_for,
     )
 
 
@@ -74,15 +91,6 @@ MEAL_TEMPLATES: tuple[MealTemplate, ...] = (
         ("Naan", 4),
     ),
     _template(
-        "Fried Rice",
-        4,
-        ("Rice", 400, "g"),
-        ("Eggs", 3),
-        ("Frozen Peas", 150, "g"),
-        ("Soy Sauce", 40, "ml"),
-        ("Spring Onion", 2),
-    ),
-    _template(
         "Roast Chicken",
         4,
         ("Whole Chicken", 1.5, "kg"),
@@ -99,15 +107,6 @@ MEAL_TEMPLATES: tuple[MealTemplate, ...] = (
         ("Rice", 300, "g"),
     ),
     _template(
-        "Caesar Salad",
-        2,
-        ("Cos Lettuce", 1),
-        ("Chicken Breast", 300, "g"),
-        ("Parmesan", 50, "g"),
-        ("Croutons", 100, "g"),
-        ("Caesar Dressing", 100, "ml"),
-    ),
-    _template(
         "Fish and Chips",
         2,
         ("Fish Fillets", 400, "g"),
@@ -116,27 +115,12 @@ MEAL_TEMPLATES: tuple[MealTemplate, ...] = (
         ("Frozen Peas", 200, "g"),
     ),
     _template(
-        "Vegetable Soup",
-        4,
-        ("Mixed Vegetables", 600, "g"),
-        ("Vegetable Stock", 1000, "ml"),
-        ("Onion", 1),
-        ("Garlic", 2, "cloves"),
-    ),
-    _template(
         "Omelette",
         1,
         ("Eggs", 3),
         ("Cheese", 50, "g"),
         ("Milk", 30, "ml"),
-    ),
-    _template(
-        "BLT Sandwich",
-        2,
-        ("Bacon", 150, "g"),
-        ("Lettuce", 1),
-        ("Tomato", 2),
-        ("Bread", 4, "slices"),
+        good_for=BREAKFAST_OR_DINNER,
     ),
     _template(
         "Pasta Carbonara",
@@ -179,14 +163,6 @@ MEAL_TEMPLATES: tuple[MealTemplate, ...] = (
         ("Soy Sauce", 60, "ml"),
         ("Rice", 300, "g"),
         ("Garlic", 2, "cloves"),
-    ),
-    _template(
-        "Pancakes",
-        4,
-        ("Flour", 300, "g"),
-        ("Eggs", 2),
-        ("Milk", 400, "ml"),
-        ("Butter", 30, "g"),
     ),
     _template(
         "Lasagne",
@@ -252,14 +228,6 @@ MEAL_TEMPLATES: tuple[MealTemplate, ...] = (
         ("Sour Cream", 200, "g"),
     ),
     _template(
-        "Pumpkin Soup",
-        4,
-        ("Pumpkin", 1, "kg"),
-        ("Onion", 1),
-        ("Vegetable Stock", 1000, "ml"),
-        ("Cream", 100, "ml"),
-    ),
-    _template(
         "Mushroom Risotto",
         4,
         ("Arborio Rice", 300, "g"),
@@ -307,26 +275,6 @@ MEAL_TEMPLATES: tuple[MealTemplate, ...] = (
         ("Rice", 300, "g"),
     ),
     _template(
-        "Greek Salad",
-        4,
-        ("Tomato", 3),
-        ("Cucumber", 1),
-        ("Red Onion", 1),
-        ("Feta", 150, "g"),
-        ("Olives", 100, "g"),
-        ("Olive Oil", 30, "ml"),
-    ),
-    _template(
-        "Chicken Wraps",
-        4,
-        ("Chicken Breast", 400, "g"),
-        ("Tortillas", 8),
-        ("Lettuce", 1),
-        ("Tomato", 2),
-        ("Cheese", 100, "g"),
-        ("Mayonnaise", 60, "g"),
-    ),
-    _template(
         "Nachos",
         4,
         ("Beef Mince", 500, "g"),
@@ -364,16 +312,6 @@ MEAL_TEMPLATES: tuple[MealTemplate, ...] = (
         ("Flour", 30, "g"),
     ),
     _template(
-        "Chicken Noodle Soup",
-        4,
-        ("Chicken Breast", 300, "g"),
-        ("Egg Noodles", 200, "g"),
-        ("Chicken Stock", 1000, "ml"),
-        ("Carrots", 200, "g"),
-        ("Celery", 2),
-        ("Onion", 1),
-    ),
-    _template(
         "Tuna Pasta Bake",
         4,
         ("Pasta", 400, "g"),
@@ -392,5 +330,218 @@ MEAL_TEMPLATES: tuple[MealTemplate, ...] = (
         ("Tomato", 2),
         ("Cucumber", 1),
         ("Olive Oil", 30, "ml"),
+    ),
+    # --- Breakfasts. Weekday ones first: that is the order they are offered in.
+    _template(
+        "Porridge",
+        1,
+        ("Rolled Oats", 50, "g"),
+        ("Milk", 250, "ml"),
+        ("Bananas", 1),
+        ("Honey", 10, "g"),
+        good_for=BREAKFAST,
+    ),
+    _template(
+        "Overnight Oats",
+        2,
+        ("Rolled Oats", 100, "g"),
+        ("Milk", 200, "ml"),
+        ("Greek Yoghurt", 100, "g"),
+        ("Frozen Berries", 100, "g"),
+        good_for=BREAKFAST,
+    ),
+    _template(
+        "Yoghurt and Muesli",
+        1,
+        ("Greek Yoghurt", 200, "g"),
+        ("Muesli", 50, "g"),
+        ("Frozen Berries", 50, "g"),
+        good_for=BREAKFAST,
+    ),
+    _template(
+        "Eggs on Toast",
+        1,
+        ("Eggs", 2),
+        ("Bread", 2, "slices"),
+        ("Butter", 10, "g"),
+        good_for=BREAKFAST,
+    ),
+    _template(
+        "Avocado Toast",
+        1,
+        ("Avocado", 0.5),
+        ("Bread", 2, "slices"),
+        ("Feta", 30, "g"),
+        good_for=BREAKFAST,
+    ),
+    _template(
+        "Banana Smoothie",
+        1,
+        ("Bananas", 1),
+        ("Milk", 250, "ml"),
+        ("Greek Yoghurt", 50, "g"),
+        ("Honey", 10, "g"),
+        good_for=BREAKFAST,
+    ),
+    _template(
+        "Pancakes",
+        4,
+        ("Flour", 300, "g"),
+        ("Eggs", 2),
+        ("Milk", 400, "ml"),
+        ("Butter", 30, "g"),
+        good_for=BREAKFAST,
+    ),
+    _template(
+        "Bacon and Egg Rolls",
+        2,
+        ("Bacon", 150, "g"),
+        ("Eggs", 2),
+        ("Burger Buns", 2),
+        ("BBQ Sauce", 2, "tbsp"),
+        good_for=BREAKFAST,
+    ),
+    # --- Lunches: quick to put together, or made once for several days.
+    _template(
+        "Ham and Cheese Toasties",
+        1,
+        ("Bread", 2, "slices"),
+        ("Ham", 60, "g"),
+        ("Cheese", 40, "g"),
+        ("Butter", 10, "g"),
+        good_for=LUNCH,
+    ),
+    _template(
+        "Chicken Salad Sandwiches",
+        2,
+        ("Bread", 4, "slices"),
+        ("Chicken Breast", 200, "g"),
+        ("Lettuce", 0.25),
+        ("Mayonnaise", 30, "g"),
+        good_for=LUNCH,
+    ),
+    _template(
+        "Tuna and Chickpea Salad",
+        2,
+        ("Tuna", 185, "g"),
+        ("Chickpeas", 400, "g"),
+        ("Cucumber", 1),
+        ("Cherry Tomatoes", 250, "g"),
+        ("Olive Oil", 20, "ml"),
+        good_for=LUNCH,
+    ),
+    _template(
+        "BLT Sandwich",
+        2,
+        ("Bacon", 150, "g"),
+        ("Lettuce", 1),
+        ("Tomato", 2),
+        ("Bread", 4, "slices"),
+        good_for=LUNCH,
+    ),
+    # Good for dinner too, so offered after those.
+    _template(
+        "Chicken Burrito Bowls",
+        4,
+        ("Chicken Thigh", 500, "g"),
+        ("Rice", 300, "g"),
+        ("Kidney Beans", 400, "g"),
+        ("Corn", 2),
+        ("Salsa", 200, "g"),
+        ("Avocado", 1),
+        good_for=LUNCH_OR_DINNER,
+    ),
+    _template(
+        "Lentil Soup",
+        4,
+        ("Lentils", 300, "g"),
+        ("Vegetable Stock", 1000, "ml"),
+        ("Diced Tomatoes", 400, "g"),
+        ("Carrots", 200, "g"),
+        ("Celery", 2),
+        ("Onion", 1),
+        good_for=LUNCH_OR_DINNER,
+    ),
+    _template(
+        "Greek Salad",
+        4,
+        ("Tomato", 3),
+        ("Cucumber", 1),
+        ("Red Onion", 1),
+        ("Feta", 150, "g"),
+        ("Olives", 100, "g"),
+        ("Olive Oil", 30, "ml"),
+        good_for=LUNCH_OR_DINNER,
+    ),
+    _template(
+        "Roast Vegetable Couscous",
+        4,
+        ("Couscous", 300, "g"),
+        ("Zucchini", 2),
+        ("Capsicum", 2),
+        ("Red Onion", 1),
+        ("Feta", 100, "g"),
+        ("Olive Oil", 30, "ml"),
+        good_for=LUNCH_OR_DINNER,
+    ),
+    _template(
+        "Chicken Wraps",
+        4,
+        ("Chicken Breast", 400, "g"),
+        ("Tortillas", 8),
+        ("Lettuce", 1),
+        ("Tomato", 2),
+        ("Cheese", 100, "g"),
+        ("Mayonnaise", 60, "g"),
+        good_for=LUNCH_OR_DINNER,
+    ),
+    _template(
+        "Pumpkin Soup",
+        4,
+        ("Pumpkin", 1, "kg"),
+        ("Onion", 1),
+        ("Vegetable Stock", 1000, "ml"),
+        ("Cream", 100, "ml"),
+        good_for=LUNCH_OR_DINNER,
+    ),
+    _template(
+        "Caesar Salad",
+        2,
+        ("Cos Lettuce", 1),
+        ("Chicken Breast", 300, "g"),
+        ("Parmesan", 50, "g"),
+        ("Croutons", 100, "g"),
+        ("Caesar Dressing", 100, "ml"),
+        good_for=LUNCH_OR_DINNER,
+    ),
+    _template(
+        "Vegetable Soup",
+        4,
+        ("Mixed Vegetables", 600, "g"),
+        ("Vegetable Stock", 1000, "ml"),
+        ("Onion", 1),
+        ("Garlic", 2, "cloves"),
+        good_for=LUNCH_OR_DINNER,
+    ),
+    _template(
+        "Chicken Noodle Soup",
+        4,
+        ("Chicken Breast", 300, "g"),
+        ("Egg Noodles", 200, "g"),
+        ("Chicken Stock", 1000, "ml"),
+        ("Carrots", 200, "g"),
+        ("Celery", 2),
+        ("Onion", 1),
+        good_for=LUNCH_OR_DINNER,
+    ),
+    _template(
+        "Fried Rice",
+        4,
+        ("Rice", 400, "g"),
+        ("Eggs", 3),
+        ("Frozen Peas", 150, "g"),
+        ("Soy Sauce", 40, "ml"),
+        ("Spring Onion", 2),
+        good_for=LUNCH_OR_DINNER,
     ),
 )
