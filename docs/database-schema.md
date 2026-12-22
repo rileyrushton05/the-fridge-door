@@ -66,7 +66,8 @@ erDiagram
         int user_id FK
         date week_start_date "always a Monday"
         text day_of_week "Monday to Sunday"
-        int meal_id FK "NULL: day cleared"
+        text slot "breakfast, lunch or dinner"
+        int meal_id FK "NULL: slot cleared"
         int servings "NULL: recipe unscaled"
     }
 ```
@@ -120,9 +121,10 @@ anything unmatched stays private and unlinked. See app/catalog.py.
 **meal_ingredients.** How much of an ingredient a meal uses. `qty` is
 positive; `unit` is empty for count items ("2 onions").
 
-**weekly_plans.** The meal on one day of one week for one person, unique on
-`(user_id, week_start_date, day_of_week)`. A row with no meal is a day
-deliberately cleared, which is different from a day never set (no row).
+**weekly_plans.** One meal of one day of one week for one person, unique on
+`(user_id, week_start_date, day_of_week, slot)`. `slot` defaults to dinner,
+the only meal the app offers so far. A row with no meal is a slot
+deliberately cleared, which is different from one never set (no row).
 `servings` NULL means cook the recipe as written.
 
 ## What happens on delete

@@ -13,7 +13,7 @@ from app.exceptions import (
     MealNotFoundError,
     UnitMismatchError,
 )
-from app.models import DayOfWeek
+from app.models import DayOfWeek, MealSlot
 from app.templates import MealTemplate, TemplateIngredient
 
 WEEK_1 = date(2026, 8, 3)
@@ -278,7 +278,10 @@ def test_set_week_rejects_a_meal_that_does_not_exist(meals, plans):
     with pytest.raises(MealNotFoundError):
         plans.set_week(
             WEEK_1,
-            {DayOfWeek.MONDAY: (real.id, None), DayOfWeek.TUESDAY: (999, None)},
+            {
+                (DayOfWeek.MONDAY, MealSlot.DINNER): (real.id, None),
+                (DayOfWeek.TUESDAY, MealSlot.DINNER): (999, None),
+            },
         )
 
     # Nothing from the rejected write lands, not even the valid day.
@@ -286,7 +289,7 @@ def test_set_week_rejects_a_meal_that_does_not_exist(meals, plans):
 
 
 def test_set_week_accepts_cleared_days_without_a_meal(plans):
-    plans.set_week(WEEK_1, {DayOfWeek.MONDAY: (None, None)})
+    plans.set_week(WEEK_1, {(DayOfWeek.MONDAY, MealSlot.DINNER): (None, None)})
 
     assert [p.meal_id for p in plans.get_week(WEEK_1)] == [None]
 
@@ -332,6 +335,51 @@ def test_copy_week_skips_unset_days_instead_of_clearing_the_target(meals, plans)
     target = {p.day_of_week: p.meal_id for p in plans.get_week(WEEK_2)}
     assert target["Monday"] == meal.id
     assert target["Tuesday"] == meal.id
+
+
+def _monday(plans, week) -> dict[str, int | None]:
+    return {p.slot: p.meal_id for p in plans.get_week(week)}
+
+
+def test_a_day_holds_a_meal_for_each_slot(meals, plans):
+    porridge, soup, curry = (meals.add(n) for n in ("Porridge", "Soup", "Curry"))
+    plans.set_day(WEEK_1, "Monday", porridge.id, slot=MealSlot.BREAKFAST)
+    plans.set_day(WEEK_1, "Monday", soup.id, slot=MealSlot.LUNCH)
+    plans.set_day(WEEK_1, "Monday", curry.id)  # dinner, unless told otherwise
+
+    # Changing or clearing one leaves the others alone.
+    plans.set_day(WEEK_1, "Monday", None)
+
+    assert _monday(plans, WEEK_1) == {
+        "breakfast": porridge.id,
+        "lunch": soup.id,
+        "dinner": None,
+    }
+
+
+def test_copy_week_keeps_each_meal_in_its_slot(meals, plans):
+    soup, curry, tacos = (meals.add(n) for n in ("Soup", "Curry", "Tacos"))
+    plans.set_day(WEEK_1, "Monday", soup.id, slot=MealSlot.LUNCH)
+    plans.set_day(WEEK_1, "Monday", curry.id)
+    plans.set_day(WEEK_2, "Monday", tacos.id)
+
+    assert plans.copy_week(WEEK_1, WEEK_2) == 2
+
+    assert _monday(plans, WEEK_2) == {"lunch": soup.id, "dinner": curry.id}
+
+
+def test_planned_meals_are_listed_in_the_order_they_are_eaten(meals, plans):
+    meal = meals.add("Soup")
+    plans.set_day(WEEK_1, "Tuesday", meal.id, slot=MealSlot.BREAKFAST)
+    for slot in (MealSlot.DINNER, MealSlot.LUNCH, MealSlot.BREAKFAST):
+        plans.set_day(WEEK_1, "Monday", meal.id, slot=slot)
+
+    assert [(p.day_of_week, p.slot) for p in plans.list_planned()] == [
+        ("Monday", "breakfast"),
+        ("Monday", "lunch"),
+        ("Monday", "dinner"),
+        ("Tuesday", "breakfast"),
+    ]
 
 
 def test_updating_an_unattached_ingredient_raises(meals):

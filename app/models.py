@@ -79,6 +79,14 @@ class DayOfWeek(StrEnum):
     SUNDAY = "Sunday"
 
 
+class MealSlot(StrEnum):
+    """Which meal of the day a plan is for, in the order they are eaten."""
+
+    BREAKFAST = "breakfast"
+    LUNCH = "lunch"
+    DINNER = "dinner"
+
+
 def _timestamp(*, onupdate: bool = False) -> Any:
     """A timezone-aware timestamp the database fills in.
 
@@ -359,25 +367,30 @@ class MealIngredient(_Timestamps, table=True):
 
 
 class WeeklyPlan(_Timestamps, table=True):
-    """The meal assigned to one day of one week, for one person.
+    """The meal assigned to one slot of one day of one week, for one person.
 
-    Keyed by (user, week, day), so planning next week never overwrites this
-    one and two people can both plan a Monday. A row with no meal is a day
-    deliberately cleared, as distinct from a day never set (no row).
+    Keyed by (user, week, day, slot), so planning next week never overwrites
+    this one and two people can both plan a Monday. A row with no meal is a
+    slot deliberately cleared, as distinct from one never set (no row).
     """
 
     __tablename__: str = "weekly_plans"  # pyright: ignore[reportIncompatibleVariableOverride]
     __table_args__ = (
         Index(
-            "uq_weekly_plans_user_id_week_start_date_day_of_week",
+            "uq_weekly_plans_user_id_week_start_date_day_of_week_slot",
             "user_id",
             "week_start_date",
             "day_of_week",
+            "slot",
             unique=True,
         ),
         CheckConstraint(
             "day_of_week IN (" + ", ".join(f"'{day.value}'" for day in DayOfWeek) + ")",
             name="day_of_week_valid",
+        ),
+        CheckConstraint(
+            "slot IN (" + ", ".join(f"'{slot.value}'" for slot in MealSlot) + ")",
+            name="slot_valid",
         ),
         CheckConstraint("servings IS NULL OR servings >= 1", name="servings_positive"),
     )
@@ -386,6 +399,12 @@ class WeeklyPlan(_Timestamps, table=True):
     user_id: int = Field(foreign_key="users.id", ondelete="CASCADE")
     week_start_date: date
     day_of_week: str
+    #: Dinner unless told otherwise, in the database too: every plan made
+    #: before there were slots was one.
+    slot: str = Field(
+        default=MealSlot.DINNER.value,
+        sa_column_kwargs={"server_default": MealSlot.DINNER.value},
+    )
     #: Deleting a meal clears the days it was planned on, keeping the row.
     meal_id: int | None = Field(
         default=None, foreign_key="meals.id", ondelete="SET NULL", index=True
@@ -559,6 +578,7 @@ __all__ = [
     "Ingredient",
     "Meal",
     "MealIngredient",
+    "MealSlot",
     "Measure",
     "RateLimit",
     "Session",

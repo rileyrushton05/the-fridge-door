@@ -82,13 +82,29 @@ def test_a_plan_day_must_be_a_weekday(sql, owner, day):
         )
 
 
-def test_one_person_has_one_row_per_day(sql, owner):
-    insert = (
+@pytest.mark.parametrize("slot", ["brunch", "Dinner", ""])
+def test_a_plan_slot_must_be_a_meal_of_the_day(sql, owner, slot):
+    with pytest.raises(IntegrityError):
+        sql(
+            "INSERT INTO weekly_plans (user_id, week_start_date, day_of_week, slot) "
+            f"VALUES ({owner}, '2026-08-03', 'Monday', '{slot}')"
+        )
+
+
+def test_one_person_has_one_row_per_day_and_slot(sql, owner):
+    # Naming no slot, as code from before there were any does, means dinner.
+    dinner = (
         "INSERT INTO weekly_plans (user_id, week_start_date, day_of_week) "
         f"VALUES ({owner}, '2026-08-03', 'Monday')"
     )
-    with pytest.raises(IntegrityError):
-        sql(insert, insert)
+    lunch = (
+        "INSERT INTO weekly_plans (user_id, week_start_date, day_of_week, slot) "
+        f"VALUES ({owner}, '2026-08-03', 'Monday', 'lunch')"
+    )
+    sql(dinner, lunch)
+    for twice in (dinner, lunch):
+        with pytest.raises(IntegrityError):
+            sql(twice, twice)
 
 
 def test_emails_are_unique_ignoring_case(sql):

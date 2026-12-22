@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.models import DayOfWeek, persisted_id
+from app.models import DayOfWeek, MealSlot, persisted_id
 from app.planner import weekly_shopping
 from app.suggest import day_date, suggest_for_empty_days
 from server import serializers
@@ -50,7 +50,10 @@ def set_plan(week: date, payload: WeekPlanWrite, services: ServicesDep) -> WeekP
     week_start = monday_of(week)
     services.plans.set_week(
         week_start,
-        {day.day: (day.meal_id, day.servings) for day in payload.days},
+        {
+            (day.day, MealSlot.DINNER): (day.meal_id, day.servings)
+            for day in payload.days
+        },
     )
     return get_plan(week_start, services)
 

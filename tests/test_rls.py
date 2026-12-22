@@ -492,14 +492,25 @@ def test_readiness_restores_connection_timeouts(owner: Engine, fail: bool) -> No
         engine.dispose()
 
 
-def test_readiness_passes_before_and_after_the_hashes_become_write_only(
+def test_readiness_accepts_a_grant_on_the_whole_of_users(
     owner: Engine, runtime_client
 ) -> None:
-    """The code is deployed before migration 20261201_0008 runs, so its
-    readiness check has to accept the whole-table grant it replaces."""
-    url = os.environ["TEST_DATABASE_URL"]
-    downgrade_to(url, "20261130_0007")
+    """Migration 20261201_0008 grants `users` column by column. A database
+    where the role can read the whole table, as before it, is ready too."""
     assert runtime_client.get("/health/ready").json() == {"status": "ok"}
+    with owner.begin() as connection:
+        connection.execute(text(f"GRANT SELECT ON users TO {RUNTIME_ROLE}"))
+    assert runtime_client.get("/health/ready").json() == {"status": "ok"}
+
+
+def test_readiness_waits_for_the_migration_the_code_needs(
+    owner: Engine, runtime_client
+) -> None:
+    """Code that reads `slot` is not ready until 20261222_0009 has run,
+    which is why that one is applied before the deploy."""
+    url = os.environ["TEST_DATABASE_URL"]
+    downgrade_to(url, "20261201_0008")
+    assert runtime_client.get("/health/ready").status_code == 503
     upgrade_to_head(url)
     assert runtime_client.get("/health/ready").json() == {"status": "ok"}
 
