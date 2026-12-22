@@ -122,7 +122,8 @@ export function GroceryTab({ weekStart, list, plannedDays, pending, ...actions }
     const index = from.findIndex((l) => l.key === line.key);
     const rest = from.filter((l) => l.key !== line.key);
     const next = rest[Math.min(index, rest.length - 1)];
-    setFocusNext(next ? next.key : line.key);
+    // Something needed after all is followed back to the list to buy.
+    setFocusNext(next && line.state !== "have" ? next.key : line.key);
     setTicked({ list, states: new Map(local.states).set(line.key, state) });
     actions.onCheck(line.key, state);
   };
@@ -409,11 +410,10 @@ export function GroceryTab({ weekStart, list, plannedDays, pending, ...actions }
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label={`Need ${line.name} after all`}
                       onClick={() => mark(line, null)}
                     >
                       <Undo2 aria-hidden />
-                      Need it
+                      Need it <span className="sr-only">after all: {line.name}</span>
                     </Button>
                   </li>
                 ))}

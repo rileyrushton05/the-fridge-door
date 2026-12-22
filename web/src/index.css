@@ -103,7 +103,9 @@
   --muted-foreground: #5b6779;
   --accent: #e2e8f0;
   --accent-foreground: #0f172a;
-  --destructive: #dc2626;
+  /* red-700: readable on its own tint, as on a Delete button, where red-600
+     falls short of AA. */
+  --destructive: #b91c1c;
 
   --border: #e2e8f0;
   --input: #cbd5e1;
@@ -147,7 +149,8 @@
   --muted-foreground: #94a3b8;
   --accent: #1e293b;
   --accent-foreground: #e2e8f0;
-  --destructive: #ef4444;
+  /* red-400, for the same reason. */
+  --destructive: #f87171;
 
   --border: #1e293b;
   --input: #334155;
@@ -172,6 +175,9 @@
   }
   html {
     @apply font-sans;
+    /* On a phone the page links are fixed along the bottom. Tabbing to
+       something below the fold stops clear of them, not underneath. */
+    @apply scroll-pb-24 lg:scroll-pb-0;
   }
 }
 @layer base {

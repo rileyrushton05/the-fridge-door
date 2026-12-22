@@ -390,7 +390,7 @@ cd web && npm run lint
 cd web && npm run test:e2e     # Playwright: the production build in Chromium
 ```
 
-About 840 Python tests, 310 frontend tests and 30 Playwright flows run on
+About 890 Python tests, 320 frontend tests and 55 Playwright flows run on
 every pull request. The Python suite runs against SQLite and again against
 Postgres. Running both is what proves the data layer is genuinely portable
 rather than accidentally SQLite-shaped: it caught a handler returning 500

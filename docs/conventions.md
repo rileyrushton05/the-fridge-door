@@ -265,6 +265,14 @@ above. The schema itself is described in
   if a control cannot be found that way, fix its accessible name rather than
   reaching for a CSS selector.
   Tests: `web/e2e/planner.spec.ts`.
+- Every page, dialog, menu and form is checked against WCAG 2.2 AA with
+  axe-core, at desktop and phone widths and in both themes. Something new
+  that opens gets a line in `web/e2e/accessibility.spec.ts`. Prefer naming a
+  control by its visible text, adding `sr-only` words where that is not
+  enough, over an `aria-label` that replaces it.
+- An action that removes the control it came from moves focus to what is
+  nearest, as it happens (`web/src/lib/focus.ts`). axe cannot see this.
+  Tests: `web/e2e/keyboard.spec.ts`.
 
 ## Pull requests
 

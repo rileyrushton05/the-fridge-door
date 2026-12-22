@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDate } from "@/lib/dates";
+import { focusBeside } from "@/lib/focus";
 import { formatAmount } from "@/lib/quantities";
 
 import { MealAvatar } from "./MealAvatar";
@@ -78,7 +79,11 @@ export function MealPanel({
       <header className="flex items-start gap-3 border-b p-4 sm:p-5">
         <MealAvatar meal={meal} size="lg" />
         <div className="min-w-0 flex-1">
-          <h2 id={titleId} className="font-heading text-xl leading-tight font-semibold">
+          <h2
+            id={titleId}
+            tabIndex={-1}
+            className="font-heading text-xl leading-tight font-semibold outline-none"
+          >
             {meal.name}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -339,6 +344,12 @@ function IngredientRow({
   const [qty, setQty] = useState("");
   const [unit, setUnit] = useState("");
   const valid = Number(qty) > 0;
+  // Closing the form puts focus back on the row it was opened from.
+  const closing = useRef(false);
+  const stopEditing = () => {
+    closing.current = true;
+    setEditing(false);
+  };
 
   // Seeded on opening rather than at mount: the amount can change underneath
   // this row (adding the same ingredient again adds to it), and stale fields
@@ -357,9 +368,9 @@ function IngredientRow({
             event.preventDefault();
             if (!valid) return;
             onUpdate(mealId, ingredient.ingredient_id, Number(qty), unit.trim());
-            setEditing(false);
+            stopEditing();
           }}
-          onKeyDown={(event) => event.key === "Escape" && setEditing(false)}
+          onKeyDown={(event) => event.key === "Escape" && stopEditing()}
           className="flex flex-wrap items-center gap-2"
         >
           <span className="min-w-24 flex-1 text-sm font-medium">{ingredient.name}</span>
@@ -383,7 +394,7 @@ function IngredientRow({
           <Button type="submit" size="sm" disabled={pending || !valid}>
             Save
           </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+          <Button type="button" size="sm" variant="ghost" onClick={stopEditing}>
             Cancel
           </Button>
         </form>
@@ -394,12 +405,18 @@ function IngredientRow({
   return (
     <li className="flex items-center gap-1 py-1">
       <button
+        ref={(row) => {
+          if (!row || !closing.current) return;
+          closing.current = false;
+          row.focus();
+        }}
         type="button"
         onClick={startEditing}
-        aria-label={`Edit ${ingredient.name}`}
         className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-1.5 py-1.5 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="truncate font-medium">{ingredient.name}</span>
+        <span className="truncate font-medium">
+          <span className="sr-only">Edit</span> {ingredient.name}
+        </span>{" "}
         <span className="shrink-0 text-muted-foreground tabular-nums">
           {formatAmount(ingredient.qty, ingredient.unit)}
         </span>
@@ -409,7 +426,14 @@ function IngredientRow({
         size="icon-sm"
         disabled={pending}
         aria-label={`Remove ${ingredient.name}`}
-        onClick={() => onRemove(mealId, ingredient.ingredient_id)}
+        onClick={(event) => {
+          focusBeside(
+            event.currentTarget.closest("li"),
+            // The last one gone: on to adding the next.
+            document.getElementById("ingredient-name"),
+          );
+          onRemove(mealId, ingredient.ingredient_id);
+        }}
       >
         <X aria-hidden />
       </Button>

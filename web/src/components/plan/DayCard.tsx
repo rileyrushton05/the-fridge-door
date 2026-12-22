@@ -1,4 +1,5 @@
 import { Minus, Plus, X } from "lucide-react";
+import { useRef } from "react";
 
 import type { Day, DayAssignment, Meal } from "@/api/types";
 import { MealAvatar } from "@/components/meals/MealAvatar";
@@ -43,6 +44,7 @@ export function DayCard({
   /** Open the meal search straight away: the link here was for this day. */
   openOnArrival?: boolean;
 }) {
+  const picker = useRef<HTMLButtonElement>(null);
   const servings = assignment.servings ?? meal?.servings ?? 1;
 
   return (
@@ -70,7 +72,11 @@ export function DayCard({
             variant="ghost"
             size="icon-xs"
             aria-label={`Clear ${day}`}
-            onClick={onClear}
+            onClick={() => {
+              // This button goes with the meal; the day's next step stays.
+              picker.current?.focus();
+              onClear();
+            }}
             className="-mr-1 text-muted-foreground"
           >
             <X aria-hidden />
@@ -83,26 +89,30 @@ export function DayCard({
         plannedIds={plannedIds}
         current={meal}
         title={`Choose a meal for ${day}`}
-        triggerLabel={`${day}: ${meal?.name ?? "no meal"}`}
+        triggerRef={picker}
         onPick={onPick}
         onCreate={onCreate}
         defaultOpen={openOnArrival}
       >
-        {() =>
-          meal ? (
-            <>
-              <MealAvatar meal={meal} />
-              <span className="min-w-0 flex-1 text-sm leading-snug font-medium">
-                {meal.name}
+        {/* Named by what it shows, after the day: "Monday: Tacos". */}
+        {() => (
+          <>
+            <span className="sr-only">{day}:</span>{" "}
+            {meal ? (
+              <>
+                <MealAvatar meal={meal} />
+                <span className="min-w-0 flex-1 text-sm leading-snug font-medium">
+                  {meal.name}
+                </span>
+              </>
+            ) : (
+              <span className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground">
+                <Plus aria-hidden className="size-4" />
+                Add a meal
               </span>
-            </>
-          ) : (
-            <span className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground">
-              <Plus aria-hidden className="size-4" />
-              Add a meal
-            </span>
-          )
-        }
+            )}
+          </>
+        )}
       </MealPicker>
 
       {meal && (

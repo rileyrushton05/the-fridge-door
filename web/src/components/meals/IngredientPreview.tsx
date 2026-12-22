@@ -4,6 +4,7 @@ import { useId } from "react";
 import type { IngredientLine, IngredientSuggestion } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { focusBeside } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 
 import { checkRows, MAX_LINE_LENGTH, plural, type Row } from "./rows";
@@ -179,7 +180,10 @@ function PreviewRow({
           variant="ghost"
           size="icon-sm"
           aria-label={`Remove line ${line}`}
-          onClick={onRemove}
+          onClick={(event) => {
+            focusBeside(event.currentTarget.closest("li"));
+            onRemove();
+          }}
         >
           <X aria-hidden />
         </Button>

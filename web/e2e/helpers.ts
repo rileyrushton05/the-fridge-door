@@ -57,7 +57,7 @@ export function pageLink(page: Page, label: NavLabel) {
     .getByRole("link", { name: label, exact: true });
 }
 
-/** A day's meal button on the plan, named "Monday: Tacos" or "Monday: no meal". */
+/** A day's meal button on the plan, named "Monday: Tacos" or "Monday: Add a meal". */
 export function dayPicker(page: Page, day: string) {
   return page.getByRole("button", { name: new RegExp(`^${day}: `) });
 }

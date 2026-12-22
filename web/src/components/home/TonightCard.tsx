@@ -174,11 +174,11 @@ export function TonightCard({
                     <button
                       type="button"
                       onClick={() => onPick(suggestion)}
-                      aria-label={`Plan ${suggestion.name} for ${when}`}
                       className="flex items-center gap-2 rounded-full border bg-background py-1 pr-3 pl-1 text-sm transition-colors outline-none hover:border-primary/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring dark:bg-input/30"
                     >
                       <MealAvatar meal={suggestion} size="sm" />
-                      {suggestion.name}
+                      <span className="sr-only">Plan</span> {suggestion.name}{" "}
+                      <span className="sr-only">for {when}</span>
                     </button>
                   </li>
                 ))}

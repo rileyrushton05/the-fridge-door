@@ -113,10 +113,9 @@ describe("tonight", () => {
     const { props } = renderHome({ plan: [{ day: "Monday", meal_id: 1, servings: 4 }] });
 
     const offers = within(tonight()).getAllByRole("button", { name: /^Plan .* for tonight$/ });
-    expect(offers.map((b) => b.getAttribute("aria-label"))).toEqual([
-      "Plan Curry for tonight",
-      "Plan Tacos for tonight",
-    ]);
+    expect(offers[0]).toHaveAccessibleName("Plan Curry for tonight");
+    expect(offers[1]).toHaveAccessibleName("Plan Tacos for tonight");
+    expect(offers).toHaveLength(2);
 
     await user.click(offers[0]);
     expect(lastSaved(props.onSave).Wednesday).toEqual({

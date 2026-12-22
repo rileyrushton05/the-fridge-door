@@ -3,6 +3,9 @@ import type { ReactNode } from "react";
 
 import { AppLink } from "@/components/AppLink";
 
+/** The page's own content, which the skip link moves to: its `<main>`. */
+export const CONTENT_ID = "content";
+
 export interface NavPage {
   id: string;
   path: string;
@@ -32,6 +35,7 @@ export function AppShell({
 }) {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <SkipLink />
       <aside className="flex items-center gap-3 border-b bg-sidebar px-4 py-3 text-sidebar-foreground lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:gap-0 lg:border-r lg:border-b-0 lg:p-4">
         <Brand />
 
@@ -59,6 +63,26 @@ export function AppShell({
       {/* Room at the bottom on a phone, so the tab bar never covers content. */}
       <div className="min-w-0 pb-24 lg:pb-0">{children}</div>
     </div>
+  );
+}
+
+/**
+ * Past the navigation, straight to the page: the first Tab on every page
+ * shows it. Focus is moved by hand rather than by following the link, which
+ * would leave `#content` in the address and an extra step for Back.
+ */
+function SkipLink() {
+  return (
+    <a
+      href={`#${CONTENT_ID}`}
+      onClick={(event) => {
+        event.preventDefault();
+        document.getElementById(CONTENT_ID)?.focus();
+      }}
+      className="sr-only rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:ring-3 focus:ring-ring/50"
+    >
+      Skip to content
+    </a>
   );
 }
 
