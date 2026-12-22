@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 import { AccountBar } from "@/components/AccountBar";
 import { AccountPage } from "@/components/AccountPage";
-import { AppShell, type NavPage } from "@/components/AppShell";
+import { AppShell, CONTENT_ID, type NavPage } from "@/components/AppShell";
 import { type GroceryActions, GroceryTab } from "@/components/GroceryTab";
 import { ThisWeekPage } from "@/components/home/ThisWeekPage";
 import { MealsTab } from "@/components/meals/MealsTab";
@@ -106,7 +106,11 @@ export default function App() {
       {/* Aligned with the title above, not centred, and as wide as the
           screen allows up to a limit, so a big monitor gets bigger cards
           rather than wider margins. */}
-      <main className="max-w-[1680px] px-4 py-6 sm:px-6 lg:px-8">
+      <main
+        id={CONTENT_ID}
+        tabIndex={-1}
+        className="max-w-[1680px] px-4 py-6 outline-none sm:px-6 lg:px-8"
+      >
         {session.notice && (
           <div
             role="status"

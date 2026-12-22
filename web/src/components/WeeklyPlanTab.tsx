@@ -1,5 +1,5 @@
 import { Check, CopyIcon, LoaderCircle, Sparkles, TriangleAlert, Undo2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { AppState, Day, DayAssignment, Meal, PlanSuggestions, WeekPlan } from "@/api/types";
 import { DAYS } from "@/api/types";
@@ -49,7 +49,12 @@ export function WeeklyPlanTab({
   // Said once after filling, when there were not enough meals for every day.
   const [fillNote, setFillNote] = useState<{ week: string; text: string } | null>(null);
 
+  // Undo and Fill go once used, and all three are disabled while saving, so
+  // focus waits on the count of nights planned, which says what they did.
+  const summary = useRef<HTMLParagraphElement>(null);
+
   const fillEmptyDays = async () => {
+    summary.current?.focus();
     setFillNote(null);
     const suggested = await onSuggest(week, empty, [...plannedIds]);
     // The week may have changed while asking; these are for the old one.
@@ -83,7 +88,7 @@ export function WeeklyPlanTab({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          <p>
+          <p ref={summary} tabIndex={-1}>
             <span className="font-semibold tabular-nums">{filled}</span>
             <span className="text-muted-foreground"> of 7 nights planned</span>
           </p>
@@ -91,7 +96,14 @@ export function WeeklyPlanTab({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {plan.change && (
-            <Button variant="ghost" onClick={plan.undo} aria-label={`Undo ${plan.change.label}`}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                summary.current?.focus();
+                plan.undo();
+              }}
+              aria-label={`Undo ${plan.change.label}`}
+            >
               <Undo2 aria-hidden />
               Undo
             </Button>
@@ -100,6 +112,7 @@ export function WeeklyPlanTab({
             variant="outline"
             disabled={pending || plan.status === "saving"}
             onClick={async () => {
+              summary.current?.focus();
               const before = plan.draft;
               if (await onCopyPrevious(week)) plan.remember(before, "copying last week");
             }}

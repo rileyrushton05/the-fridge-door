@@ -175,6 +175,9 @@
   }
   html {
     @apply font-sans;
+    /* On a phone the page links are fixed along the bottom. Tabbing to
+       something below the fold stops clear of them, not underneath. */
+    @apply scroll-pb-24 lg:scroll-pb-0;
   }
 }
 @layer base {

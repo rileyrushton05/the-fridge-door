@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { AppState, ImportedRecipe, IngredientLine, Meal } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,30 @@ export function MealsTab({ state, pending, ...props }: Props) {
   // With no meals yet, the only thing to do is make one.
   const view =
     selection === "new" || state.meals.length === 0 ? "new" : selected ? "meal" : "none";
-  const backToList = () => setSelection("");
+
+  // On a phone the list and the open meal replace each other, taking focus
+  // with them: opening a meal moves it to the meal's name, and going back
+  // (or deleting the meal) to where it was in the list. Side by side,
+  // opening one leaves focus in the list.
+  const list = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const moved = useRef<{ from: string } | null>(null);
+  useEffect(() => {
+    if (!moved.current) return;
+    const { from } = moved.current;
+    if (view === "none") {
+      moved.current = null;
+      const row = list.current?.querySelector<HTMLElement>(`[data-meal="${from}"]`);
+      (row ?? list.current?.querySelector<HTMLElement>("button"))?.focus();
+    } else if (selection !== from) {
+      moved.current = null;
+      if (list.current?.getClientRects().length === 0) panel.current?.querySelector("h2")?.focus();
+    }
+  }, [view, selection]);
+  const backToList = () => {
+    moved.current = { from: selection };
+    setSelection("");
+  };
 
   const open = (meal: Meal | null) => {
     if (meal) setSelection(String(meal.id));
@@ -74,13 +97,17 @@ export function MealsTab({ state, pending, ...props }: Props) {
         meals={state.meals}
         plan={state.plan}
         selectedId={selected?.id ?? null}
-        onSelect={(id) => setSelection(String(id))}
+        ref={list}
+        onSelect={(id) => {
+          moved.current = { from: selection };
+          setSelection(String(id));
+        }}
         onNew={() => setSelection("new")}
         className={cn(view !== "none" && "hidden lg:block")}
       />
 
       {/* Sticky, so a long list can scroll while the open meal stays put. */}
-      <div className={cn("lg:sticky lg:top-6", view === "none" && "hidden lg:block")}>
+      <div ref={panel} className={cn("lg:sticky lg:top-6", view === "none" && "hidden lg:block")}>
         {view === "new" ? (
           <NewMealPanel
             state={state}
@@ -106,7 +133,10 @@ export function MealsTab({ state, pending, ...props }: Props) {
             onDuplicate={duplicate}
             justCopied={selected.id === copiedId}
             onUpdate={props.onUpdateMeal}
-            onDelete={props.onDeleteMeal}
+            onDelete={(id) => {
+              moved.current = { from: selection };
+              props.onDeleteMeal(id);
+            }}
             onAddIngredient={props.onAddIngredient}
             onUpdateIngredient={props.onUpdateIngredient}
             onRemoveIngredient={props.onRemoveIngredient}

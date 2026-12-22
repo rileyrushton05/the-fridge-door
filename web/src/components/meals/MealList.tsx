@@ -1,5 +1,5 @@
 import { ChevronRight, Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { type Ref, useState } from "react";
 
 import type { DayAssignment, Meal } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ export function MealList({
   onSelect,
   onNew,
   className,
+  ref,
 }: {
   meals: readonly Meal[];
   plan: readonly DayAssignment[];
@@ -27,13 +28,14 @@ export function MealList({
   onSelect: (id: number) => void;
   onNew: () => void;
   className?: string;
+  ref?: Ref<HTMLElement>;
 }) {
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   const shown = needle ? meals.filter((m) => m.name.toLowerCase().includes(needle)) : meals;
 
   return (
-    <section aria-label="Your meals" className={cn("rounded-xl border bg-card", className)}>
+    <section ref={ref} aria-label="Your meals" className={cn("rounded-xl border bg-card", className)}>
       <div className="flex items-center gap-2 border-b p-3">
         <div className="relative min-w-0 flex-1">
           <Search
@@ -72,6 +74,7 @@ export function MealList({
                 <article aria-label={meal.name}>
                   <button
                     type="button"
+                    data-meal={meal.id}
                     onClick={() => onSelect(meal.id)}
                     aria-current={meal.id === selectedId ? "true" : undefined}
                     className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-primary-subtle"

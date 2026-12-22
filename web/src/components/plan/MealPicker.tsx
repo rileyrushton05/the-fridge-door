@@ -1,7 +1,7 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { Popover } from "@base-ui/react/popover";
 import { Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 
 import type { Meal } from "@/api/types";
 import { MealAvatar } from "@/components/meals/MealAvatar";
@@ -30,6 +30,7 @@ export function MealPicker({
   onCreate,
   defaultOpen = false,
   triggerClassName,
+  triggerRef,
   children,
 }: {
   meals: readonly Meal[];
@@ -46,6 +47,7 @@ export function MealPicker({
   defaultOpen?: boolean;
   /** Replaces the trigger's own styling: the whole of a day card's meal area. */
   triggerClassName?: string;
+  triggerRef?: Ref<HTMLButtonElement>;
   /** The trigger: the day's card content. */
   children: (props: { open: boolean }) => ReactNode;
 }) {
@@ -79,6 +81,7 @@ export function MealPicker({
           meal as soon as a letter is typed on it, the way a native select
           does, and with saving as you go one stray key would plan a meal. */}
       <Popover.Trigger
+        ref={triggerRef}
         aria-label={triggerLabel}
         className={
           triggerClassName ??
