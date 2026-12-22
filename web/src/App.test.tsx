@@ -595,8 +595,8 @@ describe("the sample week notice", () => {
       week_start: week,
       meals: [makeMeal({ id: 1, name: "Tacos" }), makeMeal({ id: 2, name: "Laksa" })],
       plan: [
-        { day: "Monday", meal_id: 1, servings: 4 },
-        { day: "Tuesday", meal_id: 2, servings: 4 },
+        { day: "Monday", slot: "dinner", meal_id: 1, servings: 4 },
+        { day: "Tuesday", slot: "dinner", meal_id: 2, servings: 4 },
       ],
     });
   const strip = () => screen.getByRole("region", { name: "The week" });

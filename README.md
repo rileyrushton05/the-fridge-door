@@ -291,10 +291,10 @@ instead:
 Everything a person creates belongs to one row in `users`: their `meals`,
 their `ingredients` (each person's own, so the autocomplete never suggests a
 stranger's), the `meal_ingredients` pairing them with quantities, and their
-`weekly_plans`, one row per day per week. Ingredients may link to the shared
-ingredient catalogue. Names are unique per person ignoring case, quantities
-and servings are positive, and days are weekdays, all enforced by the
-database rather than only in Python.
+`weekly_plans`, one row per meal of the day (dinner, so far). Ingredients may
+link to the shared ingredient catalogue. Names are unique per person ignoring
+case, quantities and servings are positive, and days are weekdays, all
+enforced by the database rather than only in Python.
 
 The full schema, an ER diagram, and what happens on delete are in
 [docs/database-schema.md](docs/database-schema.md).

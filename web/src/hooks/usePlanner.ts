@@ -60,6 +60,17 @@ type Library = Pick<AppState, "meals" | "ingredient_suggestions" | "templates">;
  *   for a connection.
  */
 export type Freshness = "live" | "updating" | "offline";
+
+/**
+ * The app plans dinners. The API can hold a breakfast and a lunch for a day
+ * too, and until there is somewhere to show them they are left out here:
+ * the pages keep one meal per day, and would take a lunch for the dinner.
+ */
+const dinnersOnly = (plan: WeekPlan): WeekPlan => ({
+  ...plan,
+  days: plan.days.filter((day) => day.slot === "dinner"),
+});
+
 type SuggestionRequest = { weekStart: string; empty: Day[]; planned: number[] };
 type CheckRequest = { weekStart: string; key: string; state: CheckState | null };
 
@@ -103,6 +114,7 @@ export function usePlanner({
   const plan = useQuery({
     queryKey: queryKeys.plan(week),
     queryFn: () => api.getPlan(week),
+    select: dinnersOnly,
     // Not while the library is being fetched: its answer includes this
     // week's plan. (That happens when a visit opens on the last one's data,
     // with every entry due to be fetched again.)

@@ -350,3 +350,65 @@ def test_the_recovery_code_flag_is_refilled_before_it_is_enforced(database):
         _run(engine, "UPDATE users SET has_recovery_code = false")
     with pytest.raises(IntegrityError):
         _run(engine, "UPDATE users SET recovery_code_hash = NULL")
+
+
+# --- Meal slots (20261222_0009) ----------------------------------------------------
+
+_PLAN = (
+    "INSERT INTO weekly_plans (id, user_id, week_start_date, day_of_week, meal_id, "
+    "servings) VALUES "
+)
+
+
+def _seed_plans_before_slots(url: str, engine: Engine) -> None:
+    upgrade_to(url, "20261201_0008")
+    _run(
+        engine,
+        "INSERT INTO users (id, is_guest) VALUES (1, true)",
+        "INSERT INTO meals (id, user_id, name, servings) VALUES (1, 1, 'Tacos', 4)",
+        # Monday planned, Tuesday deliberately cleared.
+        _PLAN + "(1, 1, '2026-12-21', 'Monday', 1, 2), "
+        "(2, 1, '2026-12-21', 'Tuesday', NULL, NULL)",
+    )
+
+
+def test_everything_planned_before_slots_is_a_dinner(database):
+    url, engine = database
+    _seed_plans_before_slots(url, engine)
+
+    upgrade_to(url, "20261222_0009")
+
+    # And so is what the code still running writes, naming no slot.
+    _run(engine, _PLAN + "(3, 1, '2026-12-21', 'Wednesday', 1, NULL)")
+    assert _rows(
+        engine,
+        "SELECT id, day_of_week, meal_id, servings, slot FROM weekly_plans ORDER BY id",
+    ) == [
+        (1, "Monday", 1, 2, "dinner"),
+        (2, "Tuesday", None, None, "dinner"),
+        (3, "Wednesday", 1, None, "dinner"),
+    ]
+
+
+def test_slots_downgrade_keeps_dinners_and_refuses_to_lose_a_lunch(database):
+    url, engine = database
+    _seed_plans_before_slots(url, engine)
+    upgrade_to(url, "20261222_0009")
+    _run(
+        engine,
+        "INSERT INTO weekly_plans (id, user_id, week_start_date, day_of_week, slot) "
+        "VALUES (3, 1, '2026-12-21', 'Monday', 'lunch')",
+    )
+
+    with pytest.raises(RuntimeError, match="1 planned breakfast or lunch"):
+        downgrade_to(url, "20261201_0008")
+
+    _run(engine, "DELETE FROM weekly_plans WHERE slot = 'lunch'")
+    downgrade_to(url, "20261201_0008")
+    assert _rows(engine, "SELECT id, meal_id FROM weekly_plans ORDER BY id") == [
+        (1, 1),
+        (2, None),
+    ]
+    # One meal a day again.
+    with pytest.raises(IntegrityError):
+        _run(engine, _PLAN + "(4, 1, '2026-12-21', 'Monday', 1, 2)")

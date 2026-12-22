@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 
 from app import jobs, units
-from app.models import DayOfWeek
+from app.models import DayOfWeek, MealSlot
 from app.planner import generate_weekly_grocery_list
 
 WEEK_1 = date(2026, 8, 3)
@@ -36,6 +36,17 @@ def test_same_meal_on_multiple_days_sums_quantities(meals, plans):
     plans.set_day(WEEK_1, DayOfWeek.THURSDAY, meal.id)
 
     assert as_pairs(generate_weekly_grocery_list(plans, WEEK_1)) == {"Pasta": "400 g"}
+
+
+def test_every_meal_of_the_day_is_shopped_for(meals, plans):
+    meal = meals.add("Spaghetti", servings=4)
+    meals.add_ingredient(meal.id, "Pasta", 400, "g")
+    plans.set_day(WEEK_1, DayOfWeek.MONDAY, meal.id, slot=MealSlot.LUNCH, servings=1)
+    plans.set_day(WEEK_1, DayOfWeek.MONDAY, meal.id)
+
+    (pasta,) = generate_weekly_grocery_list(plans, WEEK_1)
+
+    assert pasta.qty == 500
 
 
 def test_matching_unit_across_meals_merges_into_one_entry(meals, plans):

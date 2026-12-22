@@ -61,8 +61,8 @@ describe("the week", () => {
   it("shows every day with its date, and how much of the week is planned", () => {
     renderPlan({
       plan: [
-        { day: "Monday", meal_id: 1, servings: 4 },
-        { day: "Thursday", meal_id: 2, servings: 2 },
+        { day: "Monday", slot: "dinner", meal_id: 1, servings: 4 },
+        { day: "Thursday", slot: "dinner", meal_id: 2, servings: 2 },
       ],
     });
 
@@ -88,23 +88,23 @@ describe("choosing a meal", () => {
     expect(picker("Tuesday")).toHaveAccessibleName("Tuesday: Tacos");
     expect(props.onSave).toHaveBeenCalledWith(WEEK, expect.any(Array));
     // A new day starts at the recipe's own servings.
-    expect(lastSaved(props.onSave).Tuesday).toEqual({ day: "Tuesday", meal_id: 2, servings: 2 });
+    expect(lastSaved(props.onSave).Tuesday).toEqual({ day: "Tuesday", slot: "dinner", meal_id: 2, servings: 2 });
     // Every day is sent, planned or not: the API replaces the week.
     expect(props.onSave.mock.lastCall?.[1]).toHaveLength(7);
   });
 
   it("keeps a day's servings when swapping its meal", async () => {
     const user = userEvent.setup();
-    const { props } = renderPlan({ plan: [{ day: "Monday", meal_id: 1, servings: 3 }] });
+    const { props } = renderPlan({ plan: [{ day: "Monday", slot: "dinner", meal_id: 1, servings: 3 }] });
 
     await choose(user, "Monday", "curry");
 
-    expect(lastSaved(props.onSave).Monday).toEqual({ day: "Monday", meal_id: 3, servings: 3 });
+    expect(lastSaved(props.onSave).Monday).toEqual({ day: "Monday", slot: "dinner", meal_id: 3, servings: 3 });
   });
 
   it("lists meals already planned this week first", async () => {
     const user = userEvent.setup();
-    renderPlan({ plan: [{ day: "Friday", meal_id: 3, servings: 6 }] });
+    renderPlan({ plan: [{ day: "Friday", slot: "dinner", meal_id: 3, servings: 6 }] });
 
     await open(user, "Monday");
     const options = await screen.findAllByRole("option");
@@ -127,6 +127,7 @@ describe("choosing a meal", () => {
     await waitFor(() =>
       expect(lastSaved(props.onSave).Wednesday).toEqual({
         day: "Wednesday",
+        slot: "dinner",
         meal_id: 9,
         servings: 4,
       }),
@@ -148,7 +149,7 @@ describe("choosing a meal", () => {
 
   it("choosing the meal a day already has changes nothing", async () => {
     const user = userEvent.setup();
-    const { props } = renderPlan({ plan: [{ day: "Monday", meal_id: 1, servings: 4 }] });
+    const { props } = renderPlan({ plan: [{ day: "Monday", slot: "dinner", meal_id: 1, servings: 4 }] });
 
     await choose(user, "Monday", "spag");
 
@@ -169,7 +170,7 @@ describe("choosing a meal", () => {
 });
 
 describe("servings and clearing", () => {
-  const planned = { plan: [{ day: "Monday" as const, meal_id: 1, servings: 2 }] };
+  const planned = { plan: [{ day: "Monday" as const, slot: "dinner" as const, meal_id: 1, servings: 2 }] };
 
   it("steps servings up and down, never below one", async () => {
     const user = userEvent.setup();
@@ -190,7 +191,7 @@ describe("servings and clearing", () => {
 
     await user.click(screen.getByRole("button", { name: "Clear Monday" }));
 
-    expect(lastSaved(props.onSave).Monday).toEqual({ day: "Monday", meal_id: null, servings: null });
+    expect(lastSaved(props.onSave).Monday).toEqual({ day: "Monday", slot: "dinner", meal_id: null, servings: null });
     expect(picker("Monday")).toHaveAccessibleName("Monday: Add a meal");
   });
 });
@@ -212,7 +213,7 @@ describe("saving", () => {
   it("merges changes made during a save into one follow-up save", async () => {
     const user = userEvent.setup();
     const finishers: ((plan: WeekPlan) => void)[] = [];
-    const { props } = renderPlan({ plan: [{ day: "Monday", meal_id: 1, servings: 2 }] });
+    const { props } = renderPlan({ plan: [{ day: "Monday", slot: "dinner", meal_id: 1, servings: 2 }] });
     props.onSave.mockImplementation(() => new Promise((resolve) => finishers.push(resolve)));
     const more = screen.getByRole("button", { name: "More servings on Monday" });
 
@@ -228,7 +229,7 @@ describe("saving", () => {
 
   it("puts back what is really saved when a save fails", async () => {
     const user = userEvent.setup();
-    const { props } = renderPlan({ plan: [{ day: "Monday", meal_id: 1, servings: 4 }] });
+    const { props } = renderPlan({ plan: [{ day: "Monday", slot: "dinner", meal_id: 1, servings: 4 }] });
     props.onSave.mockResolvedValue(null);
 
     await choose(user, "Monday", "tacos");
@@ -262,26 +263,26 @@ describe("saving", () => {
 describe("undo", () => {
   it("puts the week back as it was before the last change", async () => {
     const user = userEvent.setup();
-    const { props } = renderPlan({ plan: [{ day: "Monday", meal_id: 1, servings: 4 }] });
+    const { props } = renderPlan({ plan: [{ day: "Monday", slot: "dinner", meal_id: 1, servings: 4 }] });
 
     await choose(user, "Monday", "tacos");
     await user.click(screen.getByRole("button", { name: "Undo Tacos on Monday" }));
 
-    expect(lastSaved(props.onSave).Monday).toEqual({ day: "Monday", meal_id: 1, servings: 4 });
+    expect(lastSaved(props.onSave).Monday).toEqual({ day: "Monday", slot: "dinner", meal_id: 1, servings: 4 });
     expect(picker("Monday")).toHaveAccessibleName("Monday: Spaghetti");
     expect(screen.queryByRole("button", { name: /^Undo/ })).not.toBeInTheDocument();
   });
 
   it("undoes copying last week", async () => {
     const user = userEvent.setup();
-    const { props } = renderPlan({ plan: [{ day: "Monday", meal_id: 1, servings: 4 }] });
+    const { props } = renderPlan({ plan: [{ day: "Monday", slot: "dinner", meal_id: 1, servings: 4 }] });
     props.onCopyPrevious.mockResolvedValue({ week_start: WEEK, days: [] });
 
     await user.click(screen.getByRole("button", { name: /copy last week/i }));
     expect(props.onCopyPrevious).toHaveBeenCalledWith(WEEK);
     await user.click(await screen.findByRole("button", { name: "Undo copying last week" }));
 
-    expect(lastSaved(props.onSave).Monday).toEqual({ day: "Monday", meal_id: 1, servings: 4 });
+    expect(lastSaved(props.onSave).Monday).toEqual({ day: "Monday", slot: "dinner", meal_id: 1, servings: 4 });
   });
 
   it("is forgotten on changing week, where it would rewrite the wrong week", async () => {
@@ -316,7 +317,7 @@ describe("filling empty days", () => {
   it("asks for meals for the empty days, sending what is already planned", async () => {
     const user = userEvent.setup();
     const { props } = renderPlan({
-      plan: [{ day: "Tuesday", meal_id: 1, servings: 4 }],
+      plan: [{ day: "Tuesday", slot: "dinner", meal_id: 1, servings: 4 }],
     });
 
     expect(fill()).toHaveTextContent("Fill 6 empty days");
@@ -335,9 +336,9 @@ describe("filling empty days", () => {
     props.onSuggest.mockResolvedValue({
       week_start: WEEK,
       days: [
-        { day: "Monday", meal_id: 3, servings: null },
-        { day: "Tuesday", meal_id: 2, servings: null },
-        { day: "Wednesday", meal_id: 1, servings: null },
+        { day: "Monday", slot: "dinner", meal_id: 3, servings: null },
+        { day: "Tuesday", slot: "dinner", meal_id: 2, servings: null },
+        { day: "Wednesday", slot: "dinner", meal_id: 1, servings: null },
       ],
     });
 
@@ -355,8 +356,8 @@ describe("filling empty days", () => {
     props.onSuggest.mockResolvedValue({
       week_start: WEEK,
       days: [
-        { day: "Monday", meal_id: 3, servings: null },
-        { day: "Tuesday", meal_id: 2, servings: null },
+        { day: "Monday", slot: "dinner", meal_id: 3, servings: null },
+        { day: "Tuesday", slot: "dinner", meal_id: 2, servings: null },
       ],
     });
 
@@ -372,7 +373,7 @@ describe("filling empty days", () => {
     const { props } = renderPlan({ meals: [curry] });
     props.onSuggest.mockResolvedValue({
       week_start: WEEK,
-      days: [{ day: "Monday", meal_id: 3, servings: null }],
+      days: [{ day: "Monday", slot: "dinner", meal_id: 3, servings: null }],
     });
 
     await user.click(fill());
@@ -385,7 +386,7 @@ describe("filling empty days", () => {
     const { props } = renderPlan();
     props.onSuggest.mockResolvedValue({
       week_start: "2026-07-27",
-      days: [{ day: "Monday", meal_id: 3, servings: null }],
+      days: [{ day: "Monday", slot: "dinner", meal_id: 3, servings: null }],
     });
 
     await user.click(fill());
@@ -397,8 +398,8 @@ describe("filling empty days", () => {
     renderPlan({
       meals: [spaghetti, tacos],
       plan: [
-        { day: "Monday", meal_id: 1, servings: 4 },
-        { day: "Tuesday", meal_id: 2, servings: 2 },
+        { day: "Monday", slot: "dinner", meal_id: 1, servings: 4 },
+        { day: "Tuesday", slot: "dinner", meal_id: 2, servings: 2 },
       ],
     });
 
@@ -416,7 +417,7 @@ describe("following the server", () => {
         state={makeState({
           week_start: WEEK,
           meals: [spaghetti, tacos, curry],
-          plan: [{ day: "Friday", meal_id: 2, servings: 2 }],
+          plan: [{ day: "Friday", slot: "dinner", meal_id: 2, servings: 2 }],
         })}
       />,
     );

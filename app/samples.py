@@ -17,7 +17,14 @@ from datetime import date, timedelta
 
 from sqlmodel import Session
 
-from app.models import DayOfWeek, Ingredient, Meal, MealIngredient, persisted_id
+from app.models import (
+    DayOfWeek,
+    Ingredient,
+    Meal,
+    MealIngredient,
+    MealSlot,
+    persisted_id,
+)
 from app.parsing import canonical_unit
 from app.repositories import MealRepository, WeeklyPlanRepository
 from app.templates import MEAL_TEMPLATES
@@ -61,7 +68,7 @@ def add_samples(session: Session, user_id: int, today: date) -> None:
     WeeklyPlanRepository(session, user_id=user_id).set_week(
         today - timedelta(days=today.weekday()),
         {
-            day: (ids[name], servings)
+            (day, MealSlot.DINNER): (ids[name], servings)
             for day, (name, servings) in sample_week(today).items()
         },
     )

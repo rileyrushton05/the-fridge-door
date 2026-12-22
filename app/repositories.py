@@ -21,12 +21,22 @@ of silently starting one that nobody commits.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime
 from itertools import count
 from typing import Any, cast
 
-from sqlalchemy import ColumnElement, and_, delete, func, insert, or_, text, update
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    delete,
+    func,
+    insert,
+    or_,
+    text,
+    tuple_,
+    update,
+)
 from sqlalchemy import select as sa_select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import CursorResult
@@ -61,6 +71,7 @@ from app.models import (
     Ingredient,
     Meal,
     MealIngredient,
+    MealSlot,
     RateLimit,
     User,
     WeeklyPlan,
@@ -539,10 +550,10 @@ class MealRepository(_Repository):
 
 
 class WeeklyPlanRepository(_Repository):
-    """Reads and writes the meal assigned to each day of a given week."""
+    """Reads and writes the meals assigned to each day of a given week."""
 
     def get_week(self, week_start_date: date) -> list[WeeklyPlan]:
-        """Every stored day for one week. Days never set are absent."""
+        """Every stored slot of one week. Those never set are absent."""
         statement = select(WeeklyPlan).where(
             WeeklyPlan.user_id == self._user_id,
             WeeklyPlan.week_start_date == week_start_date,
@@ -550,16 +561,19 @@ class WeeklyPlanRepository(_Repository):
         return list(self._session.exec(statement).all())
 
     def list_planned(self) -> list[WeeklyPlan]:
-        """Every day with a meal, in every week, in calendar order: for the
-        account export. Days cleared back to nothing are left out."""
+        """Every slot with a meal, in every week, in the order they are eaten:
+        for the account export. Slots cleared back to nothing are left out."""
         rows = self._session.exec(
             select(WeeklyPlan).where(
                 WeeklyPlan.user_id == self._user_id,
                 col(WeeklyPlan.meal_id).is_not(None),
             )
         ).all()
-        order = {day.value: index for index, day in enumerate(DayOfWeek)}
-        return sorted(rows, key=lambda p: (p.week_start_date, order[p.day_of_week]))
+        days = {day.value: index for index, day in enumerate(DayOfWeek)}
+        slots = {slot.value: index for index, slot in enumerate(MealSlot)}
+        return sorted(
+            rows, key=lambda p: (p.week_start_date, days[p.day_of_week], slots[p.slot])
+        )
 
     def set_day(
         self,
@@ -567,27 +581,35 @@ class WeeklyPlanRepository(_Repository):
         day: DayOfWeek | str,
         meal_id: int | None,
         servings: int | None = None,
+        *,
+        slot: MealSlot = MealSlot.DINNER,
     ) -> None:
-        """Assign (or clear, with meal_id=None) the meal for one day."""
-        self.set_week(week_start_date, {day: (meal_id, servings)})
+        """Assign (or clear, with meal_id=None) one meal of one day."""
+        self.set_week(week_start_date, {(day, slot): (meal_id, servings)})
 
     def set_week(
         self,
         week_start_date: date,
-        assignments: dict[DayOfWeek | str, tuple[int | None, int | None]],
+        assignments: Mapping[
+            tuple[DayOfWeek | str, MealSlot], tuple[int | None, int | None]
+        ],
     ) -> None:
-        """Assign several days of one week at once.
+        """Assign several slots of one week at once.
 
-        `assignments` maps day -> (meal_id, servings); a None meal_id clears
-        the day. A day at a time meant 14 statements and several seconds
-        against a remote database.
+        `assignments` maps (day, slot) -> (meal_id, servings); a None meal_id
+        clears the slot. Slots not named are left alone, so saving a day's
+        dinner never touches its lunch. A day at a time meant 14 statements
+        and several seconds against a remote database.
         """
         if not assignments:
             return
 
         # Coerced rather than trusted: the column only holds weekday names,
         # and a clear domain error beats the check constraint's.
-        wanted = {_as_day(day): value for day, value in assignments.items()}
+        wanted = {
+            (_as_day(day), slot.value): value
+            for (day, slot), value in assignments.items()
+        }
         meal_ids = {meal_id for meal_id, _ in wanted.values() if meal_id is not None}
 
         # Only this user's meals. The foreign key would accept anyone's,
@@ -605,13 +627,13 @@ class WeeklyPlanRepository(_Repository):
                 raise MealNotFoundError(f"No meal with id {missing[0]}.")
 
         # Replace rather than read-then-update: eight round trips for a week
-        # becomes two. Row ids are referenced nowhere. Cleared days keep a
-        # row with a NULL meal_id, distinguishing them from days never set.
+        # becomes two. Row ids are referenced nowhere. Cleared slots keep a
+        # row with a NULL meal_id, distinguishing them from ones never set.
         self._session.execute(
             delete(WeeklyPlan).where(
                 col(WeeklyPlan.user_id) == self._user_id,
                 col(WeeklyPlan.week_start_date) == week_start_date,
-                col(WeeklyPlan.day_of_week).in_(wanted),
+                tuple_(col(WeeklyPlan.day_of_week), col(WeeklyPlan.slot)).in_(wanted),
             )
         )
         # A Core insert becomes one executemany; adding ORM objects would
@@ -623,10 +645,11 @@ class WeeklyPlanRepository(_Repository):
                     "user_id": self._user_id,
                     "week_start_date": week_start_date,
                     "day_of_week": day,
+                    "slot": slot,
                     "meal_id": meal_id,
                     "servings": servings,
                 }
-                for day, (meal_id, servings) in wanted.items()
+                for (day, slot), (meal_id, servings) in wanted.items()
             ],
         )
 
@@ -667,18 +690,20 @@ class WeeklyPlanRepository(_Repository):
         return list(self._session.execute(statement).tuples().all())
 
     def copy_week(self, source_week: date, target_week: date) -> int:
-        """Copy assigned days from one week onto another, returning the count.
+        """Copy assigned slots from one week onto another, returning the count.
 
-        Unassigned source days are skipped rather than clearing the target.
+        Unassigned ones are skipped rather than clearing the target.
         """
         source_plans = self.get_week(source_week)
-        existing = {plan.day_of_week: plan for plan in self.get_week(target_week)}
+        existing = {
+            (plan.day_of_week, plan.slot): plan for plan in self.get_week(target_week)
+        }
 
         copied = 0
         for source in source_plans:
             if source.meal_id is None:
                 continue
-            target = existing.get(source.day_of_week)
+            target = existing.get((source.day_of_week, source.slot))
             if target:
                 target.meal_id = source.meal_id
                 target.servings = source.servings
@@ -688,6 +713,7 @@ class WeeklyPlanRepository(_Repository):
                         user_id=self._user_id,
                         week_start_date=target_week,
                         day_of_week=source.day_of_week,
+                        slot=source.slot,
                         meal_id=source.meal_id,
                         servings=source.servings,
                     )

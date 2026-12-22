@@ -36,7 +36,7 @@ def export_account(
     current: CurrentUserDep, services: ServicesDep, session: TransactionDep
 ) -> JSONResponse:
     """Everything that is yours, as a JSON file to download: the account,
-    every meal with its ingredients, every planned day, and the grocery
+    every meal with its ingredients, every planned meal, and the grocery
     list's usuals, extras, ticks and aisle order."""
     user = UserRepository(session).get(current.id)
     meals = services.meals.list_all_with_ingredients()
@@ -67,6 +67,7 @@ def export_account(
             ExportedDay(
                 week_start=day.week_start_date,
                 day=day.day_of_week,  # pyright: ignore[reportArgumentType]
+                slot=day.slot,  # pyright: ignore[reportArgumentType]
                 meal=names[day.meal_id],
                 servings=day.servings,
             )

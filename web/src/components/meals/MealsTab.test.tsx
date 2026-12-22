@@ -69,8 +69,8 @@ describe("finding and opening a meal", () => {
   const state = makeState({
     meals: [spaghetti, tacos],
     plan: [
-      { day: "Monday", meal_id: 1, servings: 4 },
-      { day: "Saturday", meal_id: 1, servings: 2 },
+      { day: "Monday", slot: "dinner", meal_id: 1, servings: 4 },
+      { day: "Saturday", slot: "dinner", meal_id: 1, servings: 2 },
     ],
   });
 

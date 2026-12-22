@@ -360,7 +360,7 @@
           "account"
         ],
         "summary": "Export Account",
-        "description": "Everything that is yours, as a JSON file to download: the account,\nevery meal with its ingredients, every planned day, and the grocery\nlist's usuals, extras, ticks and aisle order.",
+        "description": "Everything that is yours, as a JSON file to download: the account,\nevery meal with its ingredients, every planned meal, and the grocery\nlist's usuals, extras, ticks and aisle order.",
         "operationId": "export_account_api_account_export_get",
         "responses": {
           "200": {
@@ -1299,7 +1299,7 @@
           "plan"
         ],
         "summary": "Get Plan",
-        "description": "The meals assigned to each day of the week containing `week`.",
+        "description": "The meals assigned to each day of the week containing `week`, every\nslot included.",
         "operationId": "get_plan_api_plan__week__get",
         "parameters": [
           {
@@ -1351,7 +1351,7 @@
           "plan"
         ],
         "summary": "Set Plan",
-        "description": "Assign several days at once, in a single transaction.",
+        "description": "Assign several meals at once, in a single transaction. Those not\nnamed are left as they are: saving dinners never clears a lunch.",
         "operationId": "set_plan_api_plan__week__put",
         "parameters": [
           {
@@ -2463,6 +2463,10 @@
           "day": {
             "$ref": "#/components/schemas/DayOfWeek"
           },
+          "slot": {
+            "$ref": "#/components/schemas/MealSlot",
+            "default": "dinner"
+          },
           "meal_id": {
             "anyOf": [
               {
@@ -2490,16 +2494,21 @@
         "type": "object",
         "required": [
           "day",
+          "slot",
           "meal_id",
           "servings"
         ],
         "title": "DayAssignment",
-        "description": "A day as the API returns it: every field present."
+        "description": "A meal of a day as the API returns it: every field present."
       },
       "DayAssignmentWrite": {
         "properties": {
           "day": {
             "$ref": "#/components/schemas/DayOfWeek"
+          },
+          "slot": {
+            "$ref": "#/components/schemas/MealSlot",
+            "default": "dinner"
           },
           "meal_id": {
             "anyOf": [
@@ -2531,7 +2540,7 @@
           "day"
         ],
         "title": "DayAssignmentWrite",
-        "description": "A day as a client sends it: strict about unknown fields, lenient about\nomitted ones, which default to a cleared day."
+        "description": "A meal of a day as a client sends it: strict about unknown fields,\nlenient about omitted ones, which default to a cleared dinner."
       },
       "DayOfWeek": {
         "type": "string",
@@ -2595,6 +2604,9 @@
           "day": {
             "$ref": "#/components/schemas/DayOfWeek"
           },
+          "slot": {
+            "$ref": "#/components/schemas/MealSlot"
+          },
           "meal": {
             "type": "string",
             "title": "Meal"
@@ -2615,6 +2627,7 @@
         "required": [
           "week_start",
           "day",
+          "slot",
           "meal",
           "servings"
         ],
@@ -3250,6 +3263,16 @@
         ],
         "title": "MealRead",
         "description": "A meal and everything needed to render it."
+      },
+      "MealSlot": {
+        "type": "string",
+        "enum": [
+          "breakfast",
+          "lunch",
+          "dinner"
+        ],
+        "title": "MealSlot",
+        "description": "Which meal of the day a plan is for, in the order they are eaten."
       },
       "MealUpdate": {
         "properties": {
